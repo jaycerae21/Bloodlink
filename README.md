@@ -16,6 +16,18 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## SMS via Twilio
+
+Admins can send a custom SMS from the donor directory or the **Send SMS** page. Status changes to `approved`, `rejected`, or `fulfilled` can also send an SMS to the requester. Both use Twilio. Add these server-only environment variables before running the app:
+
+```env
+TWILIO_ACCOUNT_SID=your_account_sid
+TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_FROM_NUMBER=your_twilio_number
+```
+
+Put these values in `.env.local` for local development and in the deployment platform's environment settings for production. Never expose or commit the auth token. The Twilio account and sender must be enabled for the destination country; SMS charges may apply. Philippine numbers beginning with `09` are converted to the `+63` format automatically.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
