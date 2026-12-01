@@ -22,14 +22,38 @@ export default async function OnboardingPage({
             <label className="block"><span className="mb-1 block text-sm font-medium">Full name</span><input name="full_name" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5" /></label>
             <label className="block"><span className="mb-1 block text-sm font-medium">Contact number</span><input name="contact_number" type="tel" required placeholder="09XXXXXXXXX" className="w-full rounded-xl border border-gray-300 px-3 py-2.5" /></label>
             <label className="block"><span className="mb-1 block text-sm font-medium">Barangay</span><select name="barangay" defaultValue="" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5"><option value="" disabled>Select your barangay</option>{barangays.map((barangay) => <option key={barangay} value={barangay}>{barangay}</option>)}</select></label>
-            <label className="block"><span className="mb-1 block text-sm font-medium">Blood type</span><select name="blood_type" defaultValue="O+" className="w-full rounded-xl border border-gray-300 px-3 py-2.5">{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => <option key={type}>{type}</option>)}</select></label>
+            <label className="block"><span className="mb-1 block text-sm font-medium">Blood type (if known)</span><select name="blood_type" defaultValue="Unknown" className="w-full rounded-xl border border-gray-300 px-3 py-2.5"><option value="Unknown">I don&apos;t know / not sure</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => <option key={type}>{type}</option>)}</select><span className="mt-1 block text-xs text-gray-500">If you are unsure, choose “I don&apos;t know / not sure.” Blood type should be confirmed by medical staff.</span></label>
           </div>
 
           <label className="block"><span className="mb-1 block text-sm font-medium">Availability</span><select name="availability" defaultValue="Weekends" className="w-full rounded-xl border border-gray-300 px-3 py-2.5"><option>Weekends</option><option>Weekdays</option><option>Any time</option><option>Only emergencies</option></select></label>
 
+          <section className="rounded-2xl border border-gray-200 p-5">
+            <h2 className="text-lg font-bold text-gray-900">Donation history and health</h2>
+            <div className="mt-4 space-y-4">
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium">How many times have you donated blood?</span>
+                <input name="previous_donation_count" type="number" min="0" step="1" defaultValue="0" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium">Do you have a medical condition you would like to disclose for donor coordination?</span>
+                <select name="medical_condition_status" defaultValue="" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5">
+                  <option value="" disabled>Select an answer</option>
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium">If yes, share a brief note (optional)</span>
+                <textarea name="medical_condition_details" maxLength={1000} rows={3} className="w-full rounded-xl border border-gray-300 px-3 py-2.5" />
+                <span className="mt-1 block text-xs text-gray-500">Share only information relevant to donation coordination. This is not a medical assessment.</span>
+              </label>
+            </div>
+          </section>
+
           <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
             <h2 className="text-lg font-bold text-red-700">RA 10173 - Data Privacy Act of 2012</h2>
-            <p className="mt-3 text-sm leading-6 text-gray-700">We collect your name, contact details, location, blood type, and availability to coordinate blood donation and emergency response. Your information will be handled securely and used only for this donor system's legitimate coordination purposes.</p>
+            <p className="mt-3 text-sm leading-6 text-gray-700">We collect your name, contact details, barangay, blood type if known, availability, donation history, and any health information you choose to disclose to coordinate blood donation and emergency response. Health information is sensitive personal information and will be used only for donor coordination. You may choose not to disclose a medical condition.</p>
             <label className="mt-4 flex items-start gap-3 text-sm text-gray-700"><input name="consent" type="checkbox" required className="mt-1 h-4 w-4" /><span>I have read this notice and consent to the collection and use of my information under RA 10173.</span></label>
           </div>
 

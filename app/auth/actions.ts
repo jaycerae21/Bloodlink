@@ -3,6 +3,8 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { hospitals } from '@/app/hospitals'
+import { requestUrgencyOptions } from '@/app/request-urgency'
 
 export async function signup(formData: FormData) {
   const supabase = await createClient()
@@ -76,8 +78,25 @@ export async function completeOnboarding(formData: FormData) {
   const fullName = (formData.get('full_name') as string) || 'Donor'
   const contactNumber = (formData.get('contact_number') as string) || ''
   const barangay = (formData.get('barangay') as string) || ''
-  const bloodType = (formData.get('blood_type') as string) || 'Not set'
+  const bloodType = (formData.get('blood_type') as string) || 'Unknown'
   const availability = (formData.get('availability') as string) || 'Not set'
+  const donationCountInput = String(formData.get('previous_donation_count') ?? '').trim()
+  const previousDonationCount = Number(donationCountInput)
+  const medicalConditionStatus = String(formData.get('medical_condition_status') ?? '')
+  const medicalConditionDetails = String(formData.get('medical_condition_details') ?? '').trim()
+  const validMedicalConditionStatuses = ['yes', 'no', 'prefer_not_to_say']
+
+  if (!/^\d+$/.test(donationCountInput) || !Number.isSafeInteger(previousDonationCount) || previousDonationCount < 0) {
+    redirect('/onboarding?error=Enter a valid non-negative number of previous blood donations.')
+  }
+
+  if (!validMedicalConditionStatuses.includes(medicalConditionStatus)) {
+    redirect('/onboarding?error=Select an answer for the medical condition question.')
+  }
+
+  if (medicalConditionDetails.length > 1000) {
+    redirect('/onboarding?error=Keep the medical condition note to 1,000 characters or fewer.')
+  }
 
   const { error: updateError } = await supabase.auth.updateUser({
     data: { full_name: fullName, contact_number: contactNumber, barangay, blood_type: bloodType, availability, consent: true },
@@ -96,6 +115,9 @@ export async function completeOnboarding(formData: FormData) {
       barangay,
       blood_type: bloodType,
       availability,
+      previous_donation_count: previousDonationCount,
+      medical_condition_status: medicalConditionStatus,
+      medical_condition_details: medicalConditionStatus === 'yes' ? medicalConditionDetails || null : null,
       role: 'donor',
       consent: true,
     },
@@ -107,6 +129,10 @@ export async function completeOnboarding(formData: FormData) {
   }
 
   revalidatePath('/dashboard')
+  revalidatePath('/admin')
+  revalidatePath('/admin/donors')
+  revalidatePath('/admin/map')
+  revalidatePath('/admin/sms')
   redirect('/dashboard')
 }
 
@@ -139,6 +165,24 @@ export async function submitBloodRequest(formData: FormData) {
     redirect('/login')
   }
 
+  const hospital = formData.get('hospital')
+
+  if (typeof hospital !== 'string' || !hospitals.some((option) => option === hospital)) {
+    redirect('/dashboard?error=Please select a hospital from the list.')
+  }
+
+  const requesterBarangay = userData.user.user_metadata?.barangay
+
+  if (typeof requesterBarangay !== 'string' || !requesterBarangay.trim()) {
+    redirect('/dashboard?error=Your donor profile is missing a barangay. Please complete your profile before requesting blood.')
+  }
+
+  const urgency = formData.get('urgency')
+
+  if (typeof urgency !== 'string' || !requestUrgencyOptions.some((option) => option.value === urgency)) {
+    redirect('/dashboard?error=Please select Routine or Urgent for the request urgency.')
+  }
+
   const { error } = await supabase.from('blood_requests').insert({
     requester_id: userData.user.id,
     requester_name: (formData.get('requester_name') as string) || 'Donor',
@@ -146,9 +190,9 @@ export async function submitBloodRequest(formData: FormData) {
     patient_name: (formData.get('patient_name') as string) || 'Patient',
     blood_type: (formData.get('blood_type') as string) || 'O+',
     units_needed: Number(formData.get('units_needed') as string) || 1,
-    urgency: (formData.get('urgency') as string) || 'normal',
-    barangay: (formData.get('barangay') as string) || 'Poblacion',
-    hospital: (formData.get('hospital') as string) || 'Not specified',
+    urgency,
+    barangay: requesterBarangay.trim(),
+    hospital,
     reason: (formData.get('reason') as string) || null,
   })
 
@@ -168,7 +212,7 @@ export async function updateDonorAvailability(formData: FormData) {
     redirect('/login')
   }
 
-  const bloodType = (formData.get('blood_type') as string) || 'Not set'
+  const bloodType = (formData.get('blood_type') as string) || 'Unknown'
   const availability = (formData.get('availability') as string) || 'Not set'
 
   const { error: updateError } = await supabase.auth.updateUser({
@@ -271,6 +315,7 @@ export async function sendDonorSms(formData: FormData) {
     .select('contact_number')
     .eq('id', donorId)
     .eq('role', 'donor')
+    .eq('consent', true)
     .maybeSingle()
 
   if (donorError) {

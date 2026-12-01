@@ -40,7 +40,10 @@ create table if not exists public.blood_assignments (
 
 alter table if exists public.profiles
   add column if not exists verification_status text not null default 'pending' check (verification_status in ('pending', 'approved', 'rejected')),
-  add column if not exists donor_status text not null default 'active' check (donor_status in ('active', 'inactive', 'unavailable', 'deferred'));
+  add column if not exists donor_status text not null default 'active' check (donor_status in ('active', 'inactive', 'unavailable', 'deferred')),
+  add column if not exists previous_donation_count integer not null default 0 check (previous_donation_count >= 0),
+  add column if not exists medical_condition_status text not null default 'prefer_not_to_say' check (medical_condition_status in ('yes', 'no', 'prefer_not_to_say')),
+  add column if not exists medical_condition_details text;
 
 create index if not exists blood_requests_requester_id_idx
   on public.blood_requests (requester_id);

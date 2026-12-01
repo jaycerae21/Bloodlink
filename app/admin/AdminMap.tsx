@@ -9,25 +9,22 @@ const barangayCoverage = [
   { name: 'Dahilayan', lat: 8.37, lng: 124.95, tone: '#f97316' },
   { name: 'Dalirig', lat: 8.39, lng: 124.93, tone: '#ef4444' },
   { name: 'Damilag', lat: 8.358, lng: 124.9, tone: '#f97316' },
-  { name: 'Dicklum', lat: 8.42, lng: 124.92, tone: '#f59e0b' },
+  { name: 'Diclum', lat: 8.42, lng: 124.92, tone: '#f59e0b' },
   { name: 'Guilang-guilang', lat: 8.39, lng: 124.97, tone: '#ef4444' },
   { name: 'Kalugmanan', lat: 8.326, lng: 124.86, tone: '#f97316' },
   { name: 'Lindaban', lat: 8.35, lng: 124.82, tone: '#dc2626' },
-  { name: 'Kihari', lat: 8.292, lng: 124.95, tone: '#ef4444' },
-  { name: 'Gabuc', lat: 8.31, lng: 124.87, tone: '#f97316' },
-  { name: 'Mangima', lat: 8.392, lng: 124.79, tone: '#ef4444' },
-  { name: 'Mambatangan', lat: 8.421, lng: 124.84, tone: '#dc2626' },
   { name: 'Lingion', lat: 8.338, lng: 124.78, tone: '#f59e0b' },
   { name: 'Lunocan', lat: 8.305, lng: 124.83, tone: '#ef4444' },
   { name: 'Maluko', lat: 8.355, lng: 124.75, tone: '#f97316' },
+  { name: 'Mambatangan', lat: 8.421, lng: 124.84, tone: '#dc2626' },
   { name: 'Mampayag', lat: 8.395, lng: 124.76, tone: '#ef4444' },
-  { name: 'Minsuro', lat: 8.435, lng: 124.78, tone: '#dc2626' },
   { name: 'Mantibugao', lat: 8.318, lng: 124.9, tone: '#f97316' },
-  { name: 'Tankulan (Pob.)', lat: 8.379, lng: 124.85, tone: '#b91c1c' },
+  { name: 'Minsuro', lat: 8.435, lng: 124.78, tone: '#dc2626' },
   { name: 'San Miguel', lat: 8.29, lng: 124.82, tone: '#ef4444' },
   { name: 'Sankanan', lat: 8.298, lng: 124.72, tone: '#ec4899' },
   { name: 'Santiago', lat: 8.425, lng: 124.93, tone: '#f97316' },
-  { name: 'Santo Niño', lat: 8.44, lng: 124.87, tone: '#ef4444' },
+  { name: 'Sto. Niño', lat: 8.44, lng: 124.87, tone: '#ef4444' },
+  { name: 'Tankulan', lat: 8.379, lng: 124.85, tone: '#b91c1c' },
   { name: 'Ticala', lat: 8.323, lng: 124.77, tone: '#f59e0b' },
 ] as const
 
@@ -51,7 +48,7 @@ function MapFocus({ center }: { center: [number, number] }) {
 }
 
 export default function AdminMap({ donors, error }: { donors: Donor[]; error: string | null }) {
-  const [selectedBarangay, setSelectedBarangay] = useState<string>('Tankulan (Pob.)')
+  const [selectedBarangay, setSelectedBarangay] = useState<string>('Tankulan')
   const selectedArea = barangayCoverage.find((area) => area.name === selectedBarangay) ?? barangayCoverage[0]
   const activeDonors = donors.filter((donor) => (donor.donor_status ?? 'active') === 'active')
   const donorsByBarangay = (barangayName: string) =>
@@ -129,7 +126,7 @@ export default function AdminMap({ donors, error }: { donors: Donor[]; error: st
                 <div className="flex items-center justify-between gap-3">
                   <p className="font-medium text-gray-900">{donor.full_name ?? 'Donor'}</p>
                   <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-700">
-                    {donor.blood_type ?? 'Blood type not set'}
+                    {donor.blood_type ?? 'Unknown'}
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-gray-600">{donor.availability ?? 'Availability not set'}</p>

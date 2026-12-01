@@ -3,6 +3,8 @@
 import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet'
 import { useState } from 'react'
 import { submitBloodRequest, updateDonorAvailability } from '@/app/auth/actions'
+import { hospitals } from '@/app/hospitals'
+import { requestUrgencyOptions } from '@/app/request-urgency'
 
 const navItems = [
   { id: 'overview', label: 'Overview' },
@@ -21,43 +23,22 @@ export type DonorProfile = {
   blood_type: string
   availability: string
   consent: boolean
+  previous_donation_count: number | null
+  medical_condition_status: 'yes' | 'no' | 'prefer_not_to_say' | null
+  medical_condition_details: string | null
 }
 
-const barangayCoverage = [
-  { name: 'Agusan Canyon', lat: 8.347, lng: 124.89, count: 46, tone: '#dc2626' },
-  { name: 'Alae', lat: 8.412, lng: 124.886, count: 62, tone: '#ef4444' },
-  { name: 'Dahilayan', lat: 8.37, lng: 124.95, count: 51, tone: '#f97316' },
-  { name: 'Dalirig', lat: 8.39, lng: 124.93, count: 58, tone: '#ef4444' },
-  { name: 'Damilag', lat: 8.358, lng: 124.9, count: 44, tone: '#f97316' },
-  { name: 'Dicklum', lat: 8.42, lng: 124.92, count: 67, tone: '#f59e0b' },
-  { name: 'Guilang-guilang', lat: 8.39, lng: 124.97, count: 54, tone: '#ef4444' },
-  { name: 'Kalugmanan', lat: 8.326, lng: 124.86, count: 39, tone: '#f97316' },
-  { name: 'Lindaban', lat: 8.35, lng: 124.82, count: 48, tone: '#dc2626' },
-  { name: 'Kihari', lat: 8.292, lng: 124.95, count: 36, tone: '#ef4444' },
-  { name: 'Gabuc', lat: 8.31, lng: 124.87, count: 27, tone: '#f97316' },
-  { name: 'Mangima', lat: 8.392, lng: 124.79, count: 59, tone: '#ef4444' },
-  { name: 'Mambatangan', lat: 8.421, lng: 124.84, count: 63, tone: '#dc2626' },
-  { name: 'Lingion', lat: 8.338, lng: 124.78, count: 41, tone: '#f59e0b' },
-  { name: 'Lunocan', lat: 8.305, lng: 124.83, count: 32, tone: '#ef4444' },
-  { name: 'Maluko', lat: 8.355, lng: 124.75, count: 40, tone: '#f97316' },
-  { name: 'Mampayag', lat: 8.395, lng: 124.76, count: 49, tone: '#ef4444' },
-  { name: 'Minsuro', lat: 8.435, lng: 124.78, count: 55, tone: '#dc2626' },
-  { name: 'Mantibugao', lat: 8.318, lng: 124.9, count: 33, tone: '#f97316' },
-  { name: 'Tankulan (Pob.)', lat: 8.379, lng: 124.85, count: 73, tone: '#b91c1c' },
-  { name: 'San Miguel', lat: 8.29, lng: 124.82, count: 44, tone: '#ef4444' },
-  { name: 'Sankanan', lat: 8.298, lng: 124.72, count: 31, tone: '#ec4899' },
-  { name: 'Santiago', lat: 8.425, lng: 124.93, count: 52, tone: '#f97316' },
-  { name: 'Santo Niño', lat: 8.44, lng: 124.87, count: 64, tone: '#ef4444' },
-  { name: 'Ticala', lat: 8.323, lng: 124.77, count: 43, tone: '#f59e0b' },
-] as const
+type DonorDashboardProps = {
+  email: string
+  profile: DonorProfile
+  profileLoadError: string | null
+}
 
 export default function DonorDashboard({
   email,
   profile,
-}: {
-  email: string
-  profile: DonorProfile
-}) {
+  profileLoadError,
+}: DonorDashboardProps) {
   const [activeTab, setActiveTab] = useState<TabId>('profile')
 
   return (
@@ -107,8 +88,8 @@ export default function DonorDashboard({
 
             <div className="grid gap-4 md:grid-cols-3">
               <div className="rounded-xl bg-red-50 p-4">
-                <p className="text-sm text-gray-600">Blood type</p>
-                <p className="mt-2 text-2xl font-bold text-red-700">O+</p>
+                <p className="text-sm text-gray-600">Blood type (self-reported)</p>
+                <p className="mt-2 text-2xl font-bold text-red-700">{profile.blood_type}</p>
               </div>
               <div className="rounded-xl bg-gray-50 p-4">
                 <p className="text-sm text-gray-600">Availability</p>
@@ -151,7 +132,7 @@ export default function DonorDashboard({
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">Blood type</span>
+                <span className="mb-1 block text-sm font-medium text-gray-700">Blood type (self-reported)</span>
                 <input
                   value={profile.blood_type}
                   readOnly
@@ -187,6 +168,44 @@ export default function DonorDashboard({
               />
             </label>
 
+            <section className="rounded-xl border border-gray-200 p-4">
+              <h3 className="text-lg font-semibold text-gray-900">Donation history and health</h3>
+              {profileLoadError ? (
+                <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                  Could not load your donation history and health details: {profileLoadError}
+                </p>
+              ) : (
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <p className="text-sm text-gray-600">Previous blood donations</p>
+                    <p className="mt-1 font-medium text-gray-900">
+                      {profile.previous_donation_count ?? 'Not recorded'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <p className="text-sm text-gray-600">Medical condition disclosure</p>
+                    <p className="mt-1 font-medium text-gray-900">
+                      {profile.medical_condition_status === 'yes'
+                        ? 'Yes'
+                        : profile.medical_condition_status === 'no'
+                          ? 'No'
+                          : profile.medical_condition_status === 'prefer_not_to_say'
+                            ? 'Prefer not to say'
+                            : 'Not recorded'}
+                    </p>
+                  </div>
+                  {profile.medical_condition_status === 'yes' && (
+                    <div className="rounded-lg bg-gray-50 p-3 md:col-span-2">
+                      <p className="text-sm text-gray-600">Additional note</p>
+                      <p className="mt-1 whitespace-pre-wrap text-gray-900">
+                        {profile.medical_condition_details || 'No additional details provided.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
             <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
               Profile information synced from your onboarding details.
             </div>
@@ -218,12 +237,13 @@ export default function DonorDashboard({
 
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">Blood type</span>
+                <span className="mb-1 block text-sm font-medium text-gray-700">Blood type (self-reported)</span>
                 <select
                   name="blood_type"
                   defaultValue={profile.blood_type}
                   className="w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-red-500"
                 >
+                  <option value="Unknown">I don&apos;t know / not sure</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => <option key={type}>{type}</option>)}
                 </select>
               </label>
@@ -287,18 +307,17 @@ export default function DonorDashboard({
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-gray-700">Urgency</span>
                   <select name="urgency" defaultValue="normal" className="w-full rounded-xl border border-gray-300 px-3 py-2.5">
-                    <option value="normal">Normal</option>
-                    <option value="urgent">Urgent</option>
-                    <option value="critical">Critical</option>
+                    {requestUrgencyOptions.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
                   </select>
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-gray-700">Hospital</span>
-                  <input name="hospital" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5" />
-                </label>
-                <label className="block md:col-span-2">
-                  <span className="mb-1 block text-sm font-medium text-gray-700">Barangay / location</span>
-                  <input name="barangay" defaultValue={profile.barangay} required className="w-full rounded-xl border border-gray-300 px-3 py-2.5" />
+                  <select name="hospital" defaultValue="" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5">
+                    <option value="" disabled>Select a hospital</option>
+                    {hospitals.map((hospital) => <option key={hospital} value={hospital}>{hospital}</option>)}
+                  </select>
                 </label>
                 <label className="block md:col-span-2">
                   <span className="mb-1 block text-sm font-medium text-gray-700">Reason or notes</span>
@@ -319,15 +338,15 @@ export default function DonorDashboard({
                 Map view
               </p>
               <h2 className="mt-2 text-2xl font-bold text-gray-900">
-                Manolo Fortich coverage
+                MHO and Tankulan Covered Court
               </h2>
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-gray-200 bg-gradient-to-br from-red-50 via-white to-gray-50 p-3 sm:p-4">
               <div className="h-[420px] overflow-hidden rounded-2xl border border-red-200 bg-white">
                 <MapContainer
-                  center={[8.37, 124.87]}
-                  zoom={12}
+                  center={[8.370485, 124.86287]}
+                  zoom={14}
                   scrollWheelZoom
                   className="h-full w-full"
                 >
@@ -336,43 +355,34 @@ export default function DonorDashboard({
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
 
-                  {barangayCoverage.map((area) => (
-                    <CircleMarker
-                      key={area.name}
-                      center={[area.lat, area.lng]}
-                      radius={Math.max(8, Math.min(18, area.count / 4))}
-                      pathOptions={{
-                        color: area.tone,
-                        fillColor: area.tone,
-                        fillOpacity: 0.75,
-                        weight: 2,
-                      }}
-                    >
-                      <Popup>
-                        <div className="min-w-[140px] text-sm text-gray-700">
-                          <p className="font-semibold text-gray-900">{area.name}</p>
-                          <p className="mt-1 text-red-600">{area.count} active donor(s)</p>
-                        </div>
-                      </Popup>
-                    </CircleMarker>
-                  ))}
+                  <CircleMarker
+                    center={[8.3717309, 124.8565153]}
+                    radius={10}
+                    pathOptions={{ color: '#b91c1c', fillColor: '#dc2626', fillOpacity: 0.9 }}
+                  >
+                    <Popup>
+                      <div className="text-sm text-gray-700">
+                        <p className="font-semibold text-gray-900">Municipal Health Office (MHO)</p>
+                        <p className="mt-1">At/near Manolo Fortich Municipal Hall, Sayre Highway, Tankulan.</p>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
+
+                  <CircleMarker
+                    center={[8.369239, 124.869224]}
+                    radius={10}
+                    pathOptions={{ color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 0.9 }}
+                  >
+                    <Popup>
+                      <div className="text-sm text-gray-700">
+                        <p className="font-semibold text-gray-900">Barangay Tankulan Covered Court</p>
+                        <p className="mt-1">Blood donation venue</p>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
                 </MapContainer>
               </div>
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              {[
-                { label: 'High priority', color: 'bg-red-700' },
-                { label: 'Active area', color: 'bg-red-500' },
-                { label: 'Regional cluster', color: 'bg-orange-500' },
-              ].map((item) => (
-                <div key={item.label} className="flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5">
-                  <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
-                  <span className="text-xs font-medium text-gray-700">{item.label}</span>
-                </div>
-              ))}
-            </div>
-
           </div>
         )}
 

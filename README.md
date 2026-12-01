@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Donor profile health fields
+
+For an existing Supabase database, run `supabase/profile_donor_health.sql` in the Supabase SQL Editor after the `profiles` table exists. This adds the donor history and health columns and reloads the API schema cache. If the onboarding form still reports a missing column, wait briefly for the cache refresh and try again.
+
 ## SMS via Twilio
 
 Admins can send a custom SMS from the donor directory or the **Send SMS** page. Status changes to `approved`, `rejected`, or `fulfilled` can also send an SMS to the requester. Both use Twilio. Add these server-only environment variables before running the app:

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { updateBloodRequestStatus } from '@/app/auth/actions'
+import { getRequestUrgencyLabel } from '@/app/request-urgency'
 import { createClient } from '@/utils/supabase/server'
 
 const statusOptions = ['all', 'pending', 'approved', 'rejected', 'fulfilled'] as const
@@ -58,7 +59,7 @@ export default async function AdminRequestsPage({ searchParams }: { searchParams
         <div className="mt-5 overflow-x-auto rounded-xl bg-white p-4 shadow-sm">
           <table className="min-w-full text-left text-sm">
             <thead><tr className="border-b"><th className="p-3">Patient</th><th className="p-3">Requester</th><th className="p-3">Blood</th><th className="p-3">Urgency</th><th className="p-3">Hospital</th><th className="p-3">Status</th><th className="p-3">Review</th></tr></thead>
-            <tbody>{requests.map((request) => <tr key={request.id} className="border-b last:border-0"><td className="p-3"><p className="font-medium">{request.patient_name}</p><p className="text-xs text-gray-500">{request.barangay}</p></td><td className="p-3"><p>{request.requester_name}</p><p className="text-xs text-gray-500">{request.requester_email}</p></td><td className="p-3">{request.blood_type} x {request.units_needed}</td><td className="p-3">{request.urgency}</td><td className="p-3">{request.hospital}</td><td className="p-3">{request.status}</td><td className="p-3"><form action={updateBloodRequestStatus} className="flex items-center gap-2"><input type="hidden" name="request_id" value={request.id} /><select name="status" defaultValue={request.status ?? 'pending'} className="rounded border px-2 py-1 text-xs"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="fulfilled">Fulfilled</option></select><button type="submit" className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white">Save</button></form></td></tr>)}</tbody>
+            <tbody>{requests.map((request) => <tr key={request.id} className="border-b last:border-0"><td className="p-3"><p className="font-medium">{request.patient_name}</p><p className="text-xs text-gray-500">{request.barangay}</p></td><td className="p-3"><p>{request.requester_name}</p><p className="text-xs text-gray-500">{request.requester_email}</p></td><td className="p-3">{request.blood_type} x {request.units_needed}</td><td className="p-3">{getRequestUrgencyLabel(request.urgency)}</td><td className="p-3">{request.hospital}</td><td className="p-3">{request.status}</td><td className="p-3"><form action={updateBloodRequestStatus} className="flex items-center gap-2"><input type="hidden" name="request_id" value={request.id} /><select name="status" defaultValue={request.status ?? 'pending'} className="rounded border px-2 py-1 text-xs"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="fulfilled">Fulfilled</option></select><button type="submit" className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white">Save</button></form></td></tr>)}</tbody>
           </table>
         </div>
       )}

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/server'
+import { getRequestUrgencyLabel } from '@/app/request-urgency'
 
 const statusLabels = {
   approved: 'Approved',
@@ -75,7 +76,7 @@ export default async function RequestHistoryPage({ searchParams }: { searchParam
                     <p className="text-xs text-gray-500">{request.requester_email}</p>
                   </td>
                   <td className="p-3">{request.blood_type} x {request.units_needed}</td>
-                  <td className="p-3">{request.urgency}</td>
+                  <td className="p-3">{getRequestUrgencyLabel(request.urgency)}</td>
                   <td className="p-3">
                     <span className={`rounded-full px-2 py-1 text-xs font-medium ${
                       request.status === 'approved' ? 'bg-green-100 text-green-700' :

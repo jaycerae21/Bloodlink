@@ -21,6 +21,16 @@ export default async function DashboardPage({
     (data.user.user_metadata?.full_name as string | undefined) ??
     (data.user.email ? data.user.email.split('@')[0] : 'Donor')
 
+  const { data: donorProfile, error: profileLoadError } = await supabase
+    .from('profiles')
+    .select('blood_type, previous_donation_count, medical_condition_status, medical_condition_details')
+    .eq('id', data.user.id)
+    .maybeSingle()
+  const savedBloodType =
+    donorProfile?.blood_type ??
+    (data.user.user_metadata?.blood_type as string | undefined)
+  const bloodType = savedBloodType && savedBloodType !== 'Not set' ? savedBloodType : 'Unknown'
+
   return (
     <main className="min-h-screen bg-gray-50 text-gray-900">
       <header className="border-b border-red-100 bg-white">
@@ -58,10 +68,14 @@ w
             full_name: userFullName,
             contact_number: (data.user.user_metadata?.contact_number as string | undefined) ?? '09XXXXXXXXX',
             barangay: (data.user.user_metadata?.barangay as string | undefined) ?? 'Poblacion',
-            blood_type: (data.user.user_metadata?.blood_type as string | undefined) ?? 'O+',
+            blood_type: bloodType,
             availability: (data.user.user_metadata?.availability as string | undefined) ?? 'Weekends',
             consent: true,
+            previous_donation_count: donorProfile?.previous_donation_count ?? null,
+            medical_condition_status: donorProfile?.medical_condition_status ?? null,
+            medical_condition_details: donorProfile?.medical_condition_details ?? null,
           }}             
+          profileLoadError={profileLoadError?.message ?? null}
         />
       </div>
     </main>

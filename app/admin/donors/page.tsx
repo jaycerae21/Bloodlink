@@ -41,7 +41,7 @@ export default async function AdminDonorsPage({ searchParams }: { searchParams: 
                       <p className="font-medium">{donor.full_name ?? 'Unknown donor'}</p>
                       <p className="text-xs text-gray-500">{donor.email ?? ''}</p>
                     </td>
-                    <td className="p-3">{donor.blood_type ?? 'Not set'}</td>
+                    <td className="p-3">{donor.blood_type ?? 'Unknown'}</td>
                     <td className="p-3">{donor.availability ?? 'Not set'}</td>
                     <td className="p-3">{donor.barangay ?? '—'}</td>
                     <td className="p-3">{donor.contact_number ?? '—'}</td>
