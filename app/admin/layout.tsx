@@ -1,17 +1,18 @@
-import { logout } from '@/app/auth/actions'
-import { createClient } from '@/utils/supabase/server'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { AdminNav } from '@/app/admin/AdminNav'
+import { logout } from '@/app/auth/actions'
+import { Badge } from '@/components/ui/Badge'
+import { SubmitButton } from '@/components/ui/Button'
+import { Logo } from '@/components/ui/Logo'
+import { SectionLabel } from '@/components/ui/SectionLabel'
+import { createClient } from '@/utils/supabase/server'
 
-const navItems = [
-  { href: '/admin', label: 'Overview' },
-  { href: '/admin/requests', label: 'Blood requests' },
-  { href: '/admin/requests/history', label: 'Request history' },
-  { href: '/admin/donors', label: 'Signed-up donors' },
-  { href: '/admin/sms', label: 'Send SMS' },
-  { href: '/admin/map', label: 'Map' },
-]
-
-export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+export default async function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   const supabase = await createClient()
   const { data, error } = await supabase.auth.getUser()
 
@@ -20,24 +21,79 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-900">
-      <header className="border-b border-red-100 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-red-600">Admin</p>
-            <h1 className="text-xl font-bold">Blood Donor System</h1>
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col lg:flex-row">
+        {/* Desktop Sidebar */}
+        <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
+          <div className="space-y-6">
+            <div className="border-b border-border pb-4">
+              <Link href="/admin" className="inline-flex items-center">
+                <Logo variant="full" size="sm" priority />
+              </Link>
+              <SectionLabel className="mt-3">Admin console</SectionLabel>
+            </div>
+
+            <AdminNav orientation="vertical" />
           </div>
-          <form action={logout}>
-            <button type="submit" className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">Log out</button>
-          </form>
+
+          <div className="space-y-3 border-t border-border pt-4">
+            <div className="space-y-1">
+              <Badge variant="secondary">Administrator</Badge>
+              <p className="truncate text-xs text-muted">{data.user.email}</p>
+            </div>
+            <form action={logout}>
+              <SubmitButton
+                variant="outline"
+                size="sm"
+                className="w-full"
+                pendingText="Logging out..."
+              >
+                Log out
+              </SubmitButton>
+            </form>
+          </div>
+        </aside>
+
+        {/* Main Column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Top Header */}
+          <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-xs">
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+              <div className="flex items-center gap-3">
+                <Link href="/admin" className="inline-flex items-center lg:hidden">
+                  <Logo variant="full" size="sm" priority />
+                </Link>
+                <div className="hidden lg:block">
+                  <SectionLabel>Manolo Fortich Operations</SectionLabel>
+                  <p className="text-sm font-semibold text-foreground">
+                    Blood Donor System
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Badge variant="neutral" className="hidden sm:inline-flex">
+                  {data.user.email}
+                </Badge>
+                <form action={logout} className="lg:hidden">
+                  <SubmitButton size="sm" pendingText="Logging out...">
+                    Log out
+                  </SubmitButton>
+                </form>
+              </div>
+            </div>
+
+            {/* Mobile horizontal nav */}
+            <div className="border-t border-border px-4 py-2 lg:hidden">
+              <AdminNav orientation="horizontal" />
+            </div>
+          </header>
+
+          <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            {children}
+          </main>
         </div>
-      </header>
-      <div className="mx-auto max-w-6xl px-6 py-6">
-        <nav className="mb-6 flex flex-wrap gap-2 rounded-xl bg-white p-2 shadow-sm" aria-label="Admin sections">
-          {navItems.map((item) => <a key={item.href} href={item.href} className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:bg-red-50">{item.label}</a>)}
-        </nav>
-        {children}
       </div>
-    </main>
+    </div>
   )
 }
