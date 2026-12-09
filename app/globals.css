@@ -131,6 +131,86 @@ body {
 .leaflet-container {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   z-index: 0;
+  background-color: var(--surface-muted);
+}
+
+.leaflet-popup-pane {
+  z-index: 650 !important;
+}
+
+.leaflet-tooltip-pane {
+  z-index: 660 !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: var(--muted) !important;
+  font-size: 10px !important;
+  padding: 2px 6px !important;
+  border-top-left-radius: 6px;
+}
+
+.leaflet-control-attribution a {
+  color: var(--secondary) !important;
+}
+
+/* Custom BloodLink Leaflet popup styling */
+.bloodlink-popup .leaflet-popup-content-wrapper {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ui);
+  box-shadow: 0 8px 24px rgba(17, 17, 17, 0.12);
+  padding: 0;
+  max-width: min(300px, calc(100vw - 48px));
+}
+
+.bloodlink-popup .leaflet-popup-content {
+  margin: 0;
+  width: auto !important;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.bloodlink-popup .leaflet-popup-tip-container {
+  display: none;
+}
+
+.bloodlink-popup a.leaflet-popup-close-button {
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  transition: background-color 150ms, color 150ms;
+}
+
+.bloodlink-popup a.leaflet-popup-close-button:hover,
+.bloodlink-popup a.leaflet-popup-close-button:focus-visible {
+  background-color: var(--surface-muted);
+  color: var(--foreground);
+  outline: 2px solid var(--secondary);
+}
+
+.bloodlink-tooltip {
+  background: var(--foreground) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 6px !important;
+  padding: 4px 8px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 12px rgba(17, 17, 17, 0.18) !important;
+}
+
+.bloodlink-tooltip::before {
+  display: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -159,5 +239,9 @@ body {
   main {
     padding: 0 !important;
     margin: 0 !important;
+  }
+
+  section > div {
+    break-inside: avoid;
   }
 }
