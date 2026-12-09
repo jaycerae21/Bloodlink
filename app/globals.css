@@ -143,3 +143,21 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #111111 !important;
+  }
+
+  aside,
+  header[data-shell-topbar="true"],
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

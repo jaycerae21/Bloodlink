@@ -12,6 +12,8 @@ export default function AdminDonorsLoading() {
         <Skeleton className="h-6 w-24" />
       </div>
 
+      <SkeletonCard />
+
       <div className="space-y-3 md:hidden">
         {Array.from({ length: 4 }).map((_, idx) => (
           <SkeletonCard key={idx} />

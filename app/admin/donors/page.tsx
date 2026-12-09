@@ -9,20 +9,68 @@ import { Card } from '@/components/ui/Card'
 import { DataTable, DataTableBody, DataTableHead } from '@/components/ui/DataTable'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { SearchInput } from '@/components/ui/SearchInput'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
+import { cn } from '@/lib/cn'
+import {
+  DONOR_STATUSES,
+  VERIFICATION_STATUSES,
+} from '@/lib/constants'
+import {
+  buildDonorSearchPlan,
+  escapeSqlLike,
+  matchesDonorSearch,
+  sanitizePostgrestFilterValue,
+} from '@/lib/donor-search'
+
+function buildFilterHref({
+  q,
+  verification,
+  status,
+}: {
+  q?: string
+  verification?: string
+  status?: string
+}) {
+  const next = new URLSearchParams()
+  if (q) next.set('q', q)
+  if (verification && verification !== 'all') next.set('verification', verification)
+  if (status && status !== 'all') next.set('status', status)
+  const qs = next.toString()
+  return qs ? `/admin/donors?${qs}` : '/admin/donors'
+}
 
 export default async function AdminDonorsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; updated?: string }>
+  searchParams: Promise<{
+    error?: string
+    updated?: string
+    q?: string
+    verification?: string
+    status?: string
+  }>
 }) {
   const { supabase } = await requireAdmin()
   const params = await searchParams
 
+  const selectedVerification = VERIFICATION_STATUSES.includes(
+    params.verification as (typeof VERIFICATION_STATUSES)[number],
+  )
+    ? params.verification!
+    : 'all'
+  const selectedStatus = DONOR_STATUSES.includes(
+    params.status as (typeof DONOR_STATUSES)[number],
+  )
+    ? params.status!
+    : 'all'
+
+  const searchPlan = buildDonorSearchPlan(params.q)
+
   // Never select medical_condition_details in admin list queries; view it only on /admin/donors/[id].
-  const { data: donors, error } = await supabase
+  let query = supabase
     .from('profiles')
     .select(
       'id, full_name, email, contact_number, blood_type, availability, barangay, role, sms_opt_out, verification_status, donor_status',
@@ -30,13 +78,56 @@ export default async function AdminDonorsPage({
     .eq('role', 'donor')
     .order('created_at', { ascending: false })
 
+  if (selectedVerification !== 'all') {
+    query = query.eq('verification_status', selectedVerification)
+  }
+  if (selectedStatus !== 'all') {
+    query = query.eq('donor_status', selectedStatus)
+  }
+
+  if (searchPlan.kind === 'blood_type') {
+    query = query.eq('blood_type', searchPlan.bloodType)
+  } else if (searchPlan.kind === 'text') {
+    if (searchPlan.singleLetter) {
+      query = query.ilike('full_name', `${searchPlan.singleLetter}%`)
+    } else if (searchPlan.initials) {
+      const pattern = `%${searchPlan.initials.join('%')}%`
+      query = query.ilike('full_name', pattern)
+    } else if (searchPlan.words.length > 0) {
+      const firstSafe = escapeSqlLike(
+        sanitizePostgrestFilterValue(searchPlan.words[0]),
+      )
+      if (firstSafe) {
+        query = query.or(
+          `full_name.ilike.%${firstSafe}%,barangay.ilike.%${firstSafe}%,contact_number.ilike.%${firstSafe}%`,
+        )
+      }
+    }
+  }
+
+  const { data: rawDonors, error } = await query
+
+  const donors = (rawDonors ?? []).filter((donor) =>
+    matchesDonorSearch(donor, searchPlan),
+  )
+
+  const hasActiveFilters =
+    searchPlan.kind !== 'empty' ||
+    selectedVerification !== 'all' ||
+    selectedStatus !== 'all'
+
   return (
     <section className="space-y-6">
       <PageHeader
         eyebrow="Directory"
         title="Signed-up donors"
         description="Verify donor eligibility, manage availability status, inspect single-donor details, and send direct SMS notifications."
-        actions={<Badge variant="neutral">{donors?.length ?? 0} total donors</Badge>}
+        actions={
+          <Badge variant="neutral">
+            {donors.length} {hasActiveFilters ? 'matching' : 'total'} donor
+            {donors.length === 1 ? '' : 's'}
+          </Badge>
+        }
       />
 
       {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
@@ -44,15 +135,111 @@ export default async function AdminDonorsPage({
         <AlertBanner variant="success">Donor status updated.</AlertBanner>
       )}
 
+      {/* Search & Combinable Filters */}
+      <Card padding="md" className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <SearchInput
+            paramName="q"
+            placeholder="Search name, initials (JD), blood type (O+, a neg), barangay, or contact..."
+            ariaLabel="Search donors by name, initials, blood type, barangay, or contact"
+            className="sm:max-w-xl"
+          />
+          {hasActiveFilters && (
+            <Link
+              href="/admin/donors"
+              className={buttonStyles({ variant: 'outline', size: 'sm' })}
+            >
+              Clear filters
+            </Link>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold uppercase tracking-[0.12em] text-muted">
+              Verification:
+            </span>
+            {(['all', ...VERIFICATION_STATUSES] as const).map((ver) => {
+              const active = selectedVerification === ver
+              return (
+                <Link
+                  key={ver}
+                  href={buildFilterHref({
+                    q: searchPlan.normalizedQuery,
+                    verification: ver,
+                    status: selectedStatus,
+                  })}
+                  className={cn(
+                    'inline-flex min-h-[36px] items-center rounded-md border px-2.5 py-1 text-xs font-medium capitalize transition-colors',
+                    active
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-border bg-surface text-foreground hover:bg-surface-muted',
+                  )}
+                >
+                  {ver}
+                </Link>
+              )
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold uppercase tracking-[0.12em] text-muted">
+              Donor status:
+            </span>
+            {(['all', ...DONOR_STATUSES] as const).map((st) => {
+              const active = selectedStatus === st
+              return (
+                <Link
+                  key={st}
+                  href={buildFilterHref({
+                    q: searchPlan.normalizedQuery,
+                    verification: selectedVerification,
+                    status: st,
+                  })}
+                  className={cn(
+                    'inline-flex min-h-[36px] items-center rounded-md border px-2.5 py-1 text-xs font-medium capitalize transition-colors',
+                    active
+                      ? 'border-secondary bg-secondary text-white'
+                      : 'border-border bg-surface text-foreground hover:bg-surface-muted',
+                  )}
+                >
+                  {st}
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      </Card>
+
       {error ? (
         <AlertBanner variant="error">
           Could not load donors: {error.message}
         </AlertBanner>
-      ) : !donors?.length ? (
+      ) : donors.length === 0 ? (
         <EmptyState
           icon={<Users className="h-5 w-5" aria-hidden="true" />}
-          title="No signed-up donors yet"
-          description="Registered donors who complete onboarding will appear in this directory."
+          title={
+            searchPlan.kind !== 'empty'
+              ? `No donors match '${searchPlan.normalizedQuery}'`
+              : hasActiveFilters
+                ? 'No donors match the selected filters'
+                : 'No signed-up donors yet'
+          }
+          description={
+            hasActiveFilters
+              ? 'Try another name, initials (such as JD), blood type (such as O+ or a neg), barangay, or clear your filters.'
+              : 'Registered donors who complete onboarding will appear in this directory.'
+          }
+          action={
+            hasActiveFilters ? (
+              <Link
+                href="/admin/donors"
+                className={buttonStyles({ variant: 'primary', size: 'sm' })}
+              >
+                Clear search &amp; filters
+              </Link>
+            ) : undefined
+          }
         />
       ) : (
         <>
@@ -178,8 +365,8 @@ export default async function AdminDonorsPage({
                       </p>
                       <p className="text-xs text-muted">{donor.email ?? ''}</p>
                     </td>
-                    <td className="px-4 py-3.5 font-mono font-bold text-primary">
-                      {donor.blood_type ?? 'Unknown'}
+                    <td className="px-4 py-3.5">
+                      <Badge variant="rejected">{donor.blood_type ?? 'Unknown'}</Badge>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-foreground">
                       {donor.availability ?? 'Not set'}

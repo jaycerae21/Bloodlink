@@ -1,7 +1,8 @@
-import { ClipboardList, History } from 'lucide-react'
+import { BarChart3, ClipboardList } from 'lucide-react'
 import Link from 'next/link'
 import { updateBloodRequestStatus } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
+import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
@@ -53,11 +54,11 @@ export default async function AdminRequestsPage({
         description="Approve, reject, or mark requests as fulfilled. Status updates automatically notify the requester via SMS."
         actions={
           <Link
-            href="/admin/requests/history"
+            href="/admin/reports"
             className={buttonStyles({ variant: 'outline', size: 'sm' })}
           >
-            <History className="h-4 w-4" aria-hidden="true" />
-            View decisions
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+            View reports
           </Link>
         }
       />
@@ -128,11 +129,20 @@ export default async function AdminRequestsPage({
                     <p className="truncate text-muted">{request.requester_email}</p>
                   </div>
                   <div>
-                    <p className="text-muted">Blood &amp; Urgency</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono font-bold text-primary">
-                        {request.blood_type} × {request.units_needed}
-                      </span>
+                    <p className="text-muted">Blood type</p>
+                    <div className="mt-0.5">
+                      <Badge variant="rejected">{request.blood_type}</Badge>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-muted">Units needed</p>
+                    <p className="mt-0.5 font-mono font-semibold tabular-nums text-foreground">
+                      {request.units_needed}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-muted">Urgency</p>
+                    <div className="mt-0.5">
                       <StatusBadge status={request.urgency} />
                     </div>
                   </div>
@@ -173,7 +183,8 @@ export default async function AdminRequestsPage({
               <tr>
                 <th className="px-4 py-3.5">Patient</th>
                 <th className="px-4 py-3.5">Requester</th>
-                <th className="px-4 py-3.5">Blood</th>
+                <th className="px-4 py-3.5">Blood type</th>
+                <th className="px-4 py-3.5 text-right">Units</th>
                 <th className="px-4 py-3.5">Urgency</th>
                 <th className="px-4 py-3.5">Hospital</th>
                 <th className="px-4 py-3.5">Status</th>
@@ -194,8 +205,11 @@ export default async function AdminRequestsPage({
                     <p className="font-medium text-foreground">{request.requester_name}</p>
                     <p className="text-xs text-muted">{request.requester_email}</p>
                   </td>
-                  <td className="px-4 py-3.5 font-mono font-semibold text-primary tabular-nums">
-                    {request.blood_type} × {request.units_needed}
+                  <td className="px-4 py-3.5">
+                    <Badge variant="rejected">{request.blood_type}</Badge>
+                  </td>
+                  <td className="px-4 py-3.5 text-right font-mono font-semibold tabular-nums text-foreground">
+                    {request.units_needed}
                   </td>
                   <td className="px-4 py-3.5">
                     <StatusBadge status={request.urgency} />
