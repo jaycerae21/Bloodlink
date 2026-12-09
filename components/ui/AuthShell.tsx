@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowRight, ShieldCheck } from 'lucide-react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 import { login, signup } from '@/app/auth/actions'
@@ -59,89 +60,67 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
         {/* Brand Panel — slides between left (login) and right (signup) on desktop */}
         <aside
           className={cn(
-            'relative z-20 hidden flex-col justify-between overflow-y-auto bg-primary p-10 text-white lg:flex lg:transition-transform lg:duration-500 lg:ease-in-out xl:p-14',
+            'relative z-20 hidden flex-col justify-between overflow-hidden bg-primary p-10 text-white lg:flex lg:transition-transform lg:duration-500 lg:ease-in-out xl:p-14',
             isSignup ? 'lg:translate-x-full' : 'lg:translate-x-0',
           )}
         >
-          <div className="flex items-center justify-between gap-4">
+          {/* Background Bento Artwork */}
+          <Image
+            src="/auth-grid-bg.png"
+            alt=""
+            fill
+            priority
+            sizes="50vw"
+            aria-hidden="true"
+            className="pointer-events-none select-none object-cover object-right-bottom"
+          />
+          {/* Subtle scrims for guaranteed WCAG AA text contrast over artwork */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/70 via-55% to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#6E1212]/95 via-[#8B1A1A]/75 to-transparent"
+          />
+
+          <div className="relative z-10 flex items-center justify-between gap-4">
             <Link
               href="/"
               className="inline-flex min-h-[44px] items-center focus-visible:outline-2 focus-visible:outline-white"
             >
               <Logo variant="white" size="md" priority />
             </Link>
-            <span className="rounded-md border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+            <span className="rounded-md border border-white/30 bg-primary/80 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-xs">
               Manolo Fortich
             </span>
           </div>
 
-          <div className="my-auto max-w-lg space-y-8 py-10">
-            <div className="space-y-4">
-              <SectionLabel tone="white">
-                {isSignup ? 'Donor registration' : 'Donor coordination network'}
-              </SectionLabel>
-              <h1 className="text-[clamp(2rem,3.4vw,3rem)] font-bold leading-[1.08] tracking-tight text-white">
-                {isSignup
-                  ? 'Join Manolo Fortich’s verified donor registry.'
-                  : 'Fast, structured blood coordination when every minute counts.'}
-              </h1>
-              <p className="max-w-md text-base leading-relaxed text-white/85">
-                {isSignup
-                  ? 'Register once with your barangay and contact details, complete RA 10173 privacy setup, and keep your availability current.'
-                  : 'Sign in to update your donation availability, coordinate blood requests for local hospitals, and view community venues.'}
-              </p>
-            </div>
-
-            {/* Bento decorative tiles in palette */}
-            <div className="grid grid-cols-6 gap-3">
-              <div className="col-span-3 rounded-lg border border-white/20 bg-white/10 p-4 backdrop-blur-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/75">
-                  Coverage
-                </p>
-                <p className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
-                  22
-                </p>
-                <p className="mt-1 text-xs text-white/80">
-                  Barangays mapped
-                </p>
-              </div>
-              <div className="col-span-3 rounded-lg border border-success-border bg-success p-4 text-success-ink">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-success-ink/80">
-                  Status
-                </p>
-                <p className="mt-2 text-lg font-bold tracking-tight">
-                  Active Ready
-                </p>
-                <p className="mt-1 text-xs text-success-ink/80">
-                  SMS-linked response
-                </p>
-              </div>
-              <div className="col-span-4 rounded-lg border border-white/20 bg-secondary p-4 text-white">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/80">
-                  Partner hospitals
-                </p>
-                <p className="mt-1.5 text-sm font-semibold">
-                  Bukidnon Provincial · Phillips Memorial · Mission Buenaventure
-                </p>
-              </div>
-              <div className="col-span-2 flex flex-col justify-between rounded-lg border border-accent-border bg-accent p-4 text-white">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/85">
-                  Privacy
-                </p>
-                <p className="mt-2 text-xs font-semibold">RA 10173</p>
-              </div>
-            </div>
+          <div className="relative z-10 mt-10 mb-auto max-w-[270px] space-y-4 py-6 xl:max-w-[310px] xl:py-8">
+            <SectionLabel tone="white">
+              {isSignup ? 'Donor registration' : 'Donor coordination network'}
+            </SectionLabel>
+            <h1 className="text-[clamp(1.65rem,2.4vw,2.25rem)] font-bold leading-[1.1] tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]">
+              {isSignup
+                ? 'Join Manolo Fortich’s verified donor registry.'
+                : 'Fast, structured blood coordination when every minute counts.'}
+            </h1>
+            <p className="text-sm leading-relaxed text-white/95 xl:text-base">
+              {isSignup
+                ? 'Register once with your barangay and contact details, complete RA 10173 privacy setup, and keep your availability current.'
+                : 'Sign in to update your donation availability, coordinate blood requests for local hospitals, and view community venues.'}
+            </p>
           </div>
 
-          <div className="flex items-center justify-between border-t border-white/20 pt-5 text-xs text-white/80">
+          <div className="relative z-10 flex items-center justify-between border-t border-white/25 pt-5 text-xs text-white/95">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               Protected under RA 10173 Data Privacy Act
             </span>
             <button
               type="button"
               onClick={() => switchMode(isSignup ? 'login' : 'signup')}
-              className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-white underline-offset-4 hover:underline cursor-pointer"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1 font-semibold text-white underline-offset-4 hover:underline cursor-pointer"
             >
               {isSignup ? 'Already registered? Log in' : 'New here? Sign up'}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
