@@ -1,171 +1,456 @@
-# BloodLink (Blood Donor System)
+# BloodLink: Community Blood Donor Verification and Request Coordination System for Manolo Fortich, Bukidnon
 
-> Initial codebase overview and onboarding reference. Update sections as the project evolves.
-
----
-
-## 1. Purpose
-
-**Blood Donor System** is a community blood donation and request coordination web application for **Manolo Fortich, Bukidnon** (covering its 22 barangays and 3 local hospitals).
-
-It serves two user groups:
-- **Donors**: Register an account, complete privacy consent (RA 10173 — Philippine Data Privacy Act of 2012) and health/donation-history onboarding, manage blood type and availability, submit blood requests for patients, and view local donation venues on a map.
-- **Admins**: Monitor blood request and donor metrics, review and update blood request statuses (`pending`, `approved`, `rejected`, `fulfilled`), manage donor verification and availability statuses, inspect donor coverage per barangay on an interactive map, and send SMS notifications via Twilio.
+> **Branch:** `feature/donor-verification-flow`  
+> **Document scope:** Technical system documentation reflecting the source code, SQL migrations, security configuration, and automated tests currently implemented on this branch.
 
 ---
 
-## 2. Tech Stack
+### Capstone / Thesis Metadata (`[PLACEHOLDER]` — Complete Before Submission)
 
-- **Language**: TypeScript `5` (`strict: true` in `tsconfig.json`)
-- **Framework**: Next.js `16.3.3` (App Router, Server Components, Server Actions) + React `19.2.8`
-- **Styling**: Tailwind CSS `v4` (`@tailwindcss/postcss`, `app/globals.css`)
-- **Database & Auth**: Supabase (`@supabase/supabase-js` `^2.112.4`, `@supabase/ssr` `^0.12.5`) — PostgreSQL with Row Level Security (RLS) and cookie-based SSR sessions (`utils/supabase/server.ts`)
-- **Maps**: Leaflet `^1.9.4` + `react-leaflet` `^5.0.0` with OpenStreetMap tiles
-- **SMS**: Twilio Messages REST API via server-side `fetch` (`app/auth/actions.ts`)
-- **Linting**: ESLint `9` + `eslint-config-next` `16.3.3` (`eslint.config.mjs`)
-- **Hosting / Deploy**: No deployment manifest (e.g., `vercel.json`) is in the repo; standard Next.js Node/Vercel deployment (`npm run build` / `npm run start`).
-
----
-
-## 3. Structure
-
-- `app/page.tsx` — Public landing page with links to `/signup` and `/login`.
-- `app/layout.tsx`, `app/globals.css` — Root layout (Geist fonts) and global Tailwind + Leaflet CSS imports.
-- `app/auth/actions.ts` — Server Actions for auth, onboarding, donor updates, blood requests, admin reviews, and Twilio SMS.
-- `app/login/page.tsx`, `app/signup/page.tsx`, `app/onboarding/page.tsx` — Donor login, registration, and RA 10173 consent + health onboarding forms.
-- `app/signup/checke-mail/page.tsx` — Static email-confirmation notice page (currently unused; `signup` redirects to `/login`).
-- `app/dashboard/page.tsx`, `app/dashboard/DonorDashboard.tsx` — Donor dashboard server page and tabbed client UI (`Overview`, `Profile`, `Availability`, `Request blood`, `Map of Manolo`).
-- `app/dashboard/DashboardGate.tsx` — Unused `localStorage`-based onboarding gate component.
-- `app/admin/layout.tsx`, `app/admin/login/page.tsx`, `app/admin/page.tsx` — Admin role guard layout, admin login page, and admin metrics overview.
-- `app/admin/AdminDashboard.tsx` — Empty file (0 bytes, unused).
-- `app/admin/requests/page.tsx`, `app/admin/requests/history/page.tsx` — Admin blood request review queue (filterable by status) and decision history summary/table.
-- `app/admin/donors/page.tsx` — Admin donor directory with verification/donor status controls and quick links to SMS.
-- `app/admin/sms/page.tsx`, `app/admin/sms/SmsComposer.tsx` — Admin SMS composer for consented donors with saved phone numbers.
-- `app/admin/map/page.tsx`, `app/admin/AdminMap.tsx` — Admin barangay coverage map and per-barangay active donor breakdown.
-- `app/barangays.ts`, `app/hospitals.ts`, `app/request-urgency.ts` — Domain constants (22 barangays, 3 hospitals, urgency options/labels).
-- `utils/supabase/server.ts` — Server-side Supabase client helper using Next.js `cookies()`.
-- `supabase/blood_requests.sql`, `supabase/profile_donor_health.sql` — SQL schema, indexes, and RLS policies.
-- `public/` — Default `create-next-app` SVG assets.
+| Field | Value |
+| :--- | :--- |
+| **Institution / College** | `[PLACEHOLDER: Name of School / Department]` |
+| **Proponents / Authors** | `[PLACEHOLDER: Student Name 1, Student Name 2, Student Name 3]` |
+| **Capstone / Thesis Adviser** | `[PLACEHOLDER: Adviser Name & Title]` |
+| **Academic Term / Date** | `[PLACEHOLDER: Month Year / Semester]` |
+| **UI Screenshots & Evaluation** | `[PLACEHOLDER: Insert system screenshots and SUS / user evaluation metrics here]` |
 
 ---
 
-## 4. How It Runs
+## 1. Abstract & Background
+
+**BloodLink** is a web-based blood donor registration, card verification, and hospital blood request coordination platform designed for **Manolo Fortich, Bukidnon**, covering its **22 barangays**, **3 partner hospitals/clinics**, and **3 local blood donation venues**.
+
+In community-level blood coordination, coordinators often rely on fragmented chat threads or paper logs to verify whether a requester or respondent is an active registered donor, identify compatible donors per barangay, and track blood request outcomes. Meanwhile, donor personal health disclosures and identification photos involve sensitive personal information that must not be exposed publicly.
+
+BloodLink addresses this gap through:
+1. **Registration-time donor card verification** (`Step 2` of onboarding) backed by private storage, server-side image sanitization (magic-byte inspection and EXIF/GPS stripping), and transactional administrator approval.
+2. **Unified verification & expiry tracking** (`unverified`, `pending`, `approved`, `expiring_soon`, `expired`, `rejected`) driving donor request eligibility, SMS outreach targeting, and barangay coverage maps.
+3. **Structured request & decision tracking** linking donors to administrators with server-enforced submission caps and automated Twilio SMS notifications (subject to consent and opt-out controls).
+
+> **Operational Boundary:** This platform coordinates donors and blood requests. It is **not** an emergency dispatch service or a medical screening facility. In an emergency, users are directed to go to the nearest hospital or call `911`.
+
+---
+
+## 2. Objectives, Scope, and Delimitations
+
+### General Objective
+To design and implement a secure, mobile-responsive blood donor verification and request coordination system for Manolo Fortich, Bukidnon with role-based access control and PostgreSQL Row Level Security.
+
+### Specific Objectives Implemented in Code
+- Standardize donor registration with explicit **RA 10173** privacy consent (`Step 1`) followed by one-time **donor card upload** (`Step 2`).
+- Enforce a single atomic verification workflow between `donor_cards` and `profiles.verification_status` with optional card expiry dates and a default **12-month re-verification period**.
+- Restrict blood request submission to eligible donors (defaulting to approved, non-expired donors via `REQUIRE_VERIFIED_DONOR_CARD=true`), backed by database submission limits.
+- Provide administrators with a centralized review queue, multi-facet donor search (names, initials, normalized blood types, barangays), filtered analytics/CSV reporting, verified-only Twilio SMS outreach, and an interactive Leaflet barangay coverage map.
+
+### Scope and Delimitations
+- **Geographic & Facility Scope:** Hardcoded domain constants cover the **22 barangays** of Manolo Fortich (`app/barangays.ts`), **3 local hospitals** (`app/hospitals.ts`), and **3 donation venues** (`app/donation-sites.ts`).
+- **Verification Scope:** Admins inspect uploaded donor card photos visually via short-lived signed URLs; no automated OCR or government ID API verification is built.
+- **Medical Eligibility Delimitation:** Self-reported blood types and medical condition disclosures are used strictly for donor coordination; final medical screening and blood typing remain the responsibility of hospital/blood bank staff.
+- **Inventory & Dispatch:** `blood_inventory` and `blood_assignments` tables with admin-only RLS policies exist at the database layer (`0002`), while dedicated inventory/cross-matching UI CRUD screens are not yet built (see Section 15).
+- **Legal Notices:** Text in `/privacy`, `/terms`, landing eligibility criteria, and upload privacy notices contains `[PLACEHOLDER]` copy pending final Data Protection Officer (DPO) and legal counsel sign-off.
+
+---
+
+## 3. Features by Role
+
+### 3.1 Donor Features
+- **Split-Screen Authentication (`/login`, `/signup`)**: Responsive split-screen auth UI (`AuthShell`) with email/password validation (`zod`), password visibility toggle, and server-side role-based post-login routing.
+- **Two-Step Onboarding (`/onboarding`)**:
+  - **Step 1 of 2 (Profile, Health & RA 10173 Consent):** Collects full name, PH mobile number (`09XXXXXXXXX`), barangay, self-reported blood type, availability, previous donation count, medical condition disclosure (`yes` / `no` / `prefer_not_to_say` + optional note), and mandatory policy versioned consent (`CONSENT_POLICY_VERSION = '2026-01'`).
+  - **Step 2 of 2 (Verify Donor Card):** Drag-and-drop / mobile camera image capture, client-side resize/compression (`<= 1600px`), optional card number, issue date, and expiry date, returning users with incomplete Step 2 straight back to Step 2 on next login without redoing Step 1.
+- **Verification-Aware Donor Dashboard (`/dashboard`)**:
+  - **Overview (`?tab=overview`):** Status cards, donor verification banners (`pending`, `rejected` with reason, `expired`, `expiring_soon` within 30 days, and existing-donor grace period deadline reminders), open request count, and local venue preview.
+  - **Profile & Verification (`?tab=profile`):** Displays private donor card thumbnail via short-lived (`180s`) signed URL, `Expires on` / `Re-verify by` date, **Replace / Renew card** (preserves history and resets status to `pending`), **Remove card** with confirmation dialog, read-only health/profile summary, **SMS opt-out toggle**, and **RA 10173 data export / account deletion request log**.
+  - **Availability (`?tab=availability`):** Updates availability schedule and self-reported blood type.
+  - **Submit Blood Request (`?tab=request`):** Gated by `getDonorVerification()` + `REQUIRE_VERIFIED_DONOR_CARD` (server and UI); collects requester name, patient name, blood type, integer units (`1–10`), urgency (`normal` / `urgent`), hospital, and optional reason.
+  - **My Requests (`?tab=requests`):** Read-only status list (`pending`, `approved`, `rejected`, `fulfilled`).
+  - **Map of Manolo (`?tab=map`):** Interactive Leaflet map synced with the 3 Manolo Fortich donation sites (`MHO`, `Barangay Tankulan Covered Court`, `Northern Bukidnon State College`) and Google Maps directions links.
+
+### 3.2 Administrator Features
+- **Operations Overview (`/admin`):** Live bento metrics for total requests, pending requests, urgent pending requests, verified donors (with awaiting-review subtitle), active verified donors, blood-type queue snapshot, and coverage/SMS shortcuts.
+- **Signed-Up Donors & Card Verification Queue (`/admin/donors`, `/admin/donors/[id]`):**
+  - Sidebar badge displaying live pending card review count.
+  - Debounced server-side search (`SearchInput`) supporting partial names, initials (`JD`, `J.D.`), normalized blood types (`O+`, `o positive`, `a neg`), barangays, and contact numbers with wildcard escaping.
+  - Combinable filter pills for unified verification status (`All`, `Pending queue`, `Approved`, `Expiring in 30d`, `Expired`, `Rejected`, `Unverified / No card`) and donor status (`active`, `inactive`, `unavailable`, `deferred`).
+  - Pending queue sorted oldest-first with a **Review pending** quick action and in-drawer **Next pending / Approve & next / Reject & next** navigation.
+  - Single-donor detail view (`/admin/donors/[id]`) isolating `medical_condition_details` from directory list queries, alongside recent SMS audit history.
+- **Blood Request Queue (`/admin/requests`):** Status filters (`all`, `pending`, `approved`, `rejected`, `fulfilled`), requester verification badges (flagging lapsed/expired donors), separated Blood Type and Units columns, and inline status updates with automatic requester SMS alerts.
+- **Reports & Analytics (`/admin/reports`, `/admin/reports/export`):** Date-range presets (`7d`, `30d`, `90d`, `year`, `custom`) + blood type, barangay, hospital, urgency, and status filters; SVG/CSS breakdowns; decision turnaround metrics; verification snapshot counts (counts only — zero images, storage paths, or card numbers); formula-safe UTF-8 BOM CSV export; and print stylesheet.
+- **Verified Donor SMS Composer (`/admin/sms`):** Restricted to consented, verified, non-expired donors who have not opted out; enforces max `10` recipients per send, `800`-character message cap, appended opt-out footer, and `30` SMS/hour per-admin rate limit.
+- **Barangay Coverage Map (`/admin/map`):** Interactive 22-barangay Leaflet map scaling markers by **active verified** donor counts with per-barangay blood-group breakdown popups and searchable donor drawer.
+- **Opt-In TOTP MFA (`/admin/mfa`):** Time-based One-Time Password enrollment and verification (`aal2` enforcement when `ADMIN_MFA_REQUIRED=true`).
+
+---
+
+## 4. Tech Stack
+
+Exact versions below match `package.json`:
+
+| Layer | Technology | Version | Purpose | Reason for Selection |
+| :--- | :--- | :--- | :--- | :--- |
+| **Framework** | Next.js (App Router, Turbopack) | `16.3.3` | Full-stack SSR, routing, Server Actions, Route Handlers | Enables server-side auth/RLS gates and colocated mutations without a separate backend API |
+| **UI Library** | React / React DOM | `19.2.8` | Component rendering, `useFormStatus`, `useTransition`, portals | First-class async form pending states aligned with Next.js Server Actions |
+| **Language** | TypeScript (`strict: true`) | `^5` | Static type safety across client, server, and helpers | Catches schema/prop mismatches and enforces strict server/client boundaries at build time |
+| **Styling** | Tailwind CSS + `@tailwindcss/postcss` | `^4` | Swiss/Bento CSS variable tokens (`@theme inline`) and responsive layout | Zero-runtime CSS utilities mapped cleanly to central brand palette tokens |
+| **Utilities** | `clsx` / `tailwind-merge` | `^2.1.1` / `^3.7.3` | Conditional class merging via `lib/cn.ts` | Prevents Tailwind class conflicts in reusable `/components/ui` primitives |
+| **Database & Auth** | `@supabase/supabase-js` + `@supabase/ssr` | `^2.112.4` / `^0.12.5` | PostgreSQL, Cookie SSR Auth, MFA, Private Storage, RLS | Centralizes authorization in Postgres policies while keeping HTTP-only SSR auth cookies |
+| **Validation** | `zod` | `^4.6.7` | Schema validation for auth, requests, card review, SMS, and CSV filters | Eliminates malformed inputs before reaching Supabase or Twilio |
+| **Image Processing** | `sharp` | `^0.35.6` | Server-side image decoding, 1600px resize, WebP/PNG re-encoding, EXIF strip | Removes GPS/device EXIF metadata and blocks malformed or non-image uploads |
+| **Maps** | `leaflet` + `react-leaflet` | `^1.9.4` / `^5.0.0` | OpenStreetMap venue and barangay coverage maps (SSR-disabled dynamic import) | Lightweight open-source mapping with zero proprietary map tile API keys |
+| **Icons & Motion** | `lucide-react` / `@lottiefiles/dotlottie-react` | `^1.89.0` / `^0.22.3` | UI iconography and self-hosted WASM transparent click/nav loader | Crisp stroke icons plus non-blocking, self-hosted Lottie feedback |
+| **Guardrails** | `server-only` | `^0.0.1` | Compile-time guard on `lib/auth.ts`, `lib/twilio.ts`, `lib/donor-cards-server.ts` | Prevents accidental client-bundle imports of server helpers or service secrets |
+| **Testing & Lint** | `vitest` / `playwright` / `eslint` (`eslint-config-next`) | `^3.2.7` / `^1.65.2` / `^9` (`16.3.3`) | Unit tests, browser responsiveness/gate verification, and static linting | Fast deterministic logic verification plus real Chromium layout checks |
+
+---
+
+## 5. System Architecture
+
+```mermaid
+flowchart LR
+    Browser["Client Browser (320px - 2560px+)<br/>React 19 Components + Client Compression"]
+    Proxy["proxy.ts (Next.js 16 Middleware)<br/>Cookie Session Refresh & Coarse Route Gate"]
+    App["Next.js 16 App Router Server Layer<br/>Server Components, Server Actions, Route Handlers"]
+    Guards["lib/auth.ts & lib/donor-cards.ts<br/>requireUser / requireConsentedUser / requireConsentedDonor / requireAdmin"]
+    PG[("Supabase PostgreSQL + RLS<br/>profiles, donor_cards, blood_requests, consent_records,<br/>sms_logs, admin_audit_log, review_donor_card()")]
+    Bucket[("Supabase Private Storage<br/>bucket: donor-cards (public = false)")]
+    Twilio["Twilio Messages REST API<br/>(lib/twilio.ts)"]
+    OSM["OpenStreetMap Tile Servers<br/>(Client Leaflet Dynamic Import)"]
+
+    Browser -->|HTTPS + Cookie Auth| Proxy
+    Proxy --> App
+    App --> Guards
+    Guards -->|Authenticated SSR Client + getUser()| PG
+    App -->|Signed URL / sharp-sanitized WebP/PNG| Bucket
+    App -->|Admin-only Server SMS| Twilio
+    Browser -->|Signed URL Image Load (120s-180s TTL)| Bucket
+    Browser -->|Tiles (CSP allowed)| OSM
+```
+
+### Request Traversal Across Layers
+1. **Transport & Proxy (`proxy.ts`)**: Every non-static request runs through `proxy.ts`, refreshing Supabase cookies using `supabase.auth.getUser()` (never relying on unverified `getSession()`), redirecting unauthenticated requests away from `/dashboard`, `/onboarding`, and `/admin/*`, and forwarding signed-in auth-page visitors according to `resolvePostLoginDestination()`.
+2. **Server Authorization (`lib/auth.ts`)**: Server Components, Server Actions (`app/auth/actions.ts`), and Route Handlers (`/dashboard/donor-card`, `/admin/donors/card-preview`, `/admin/reports/export`) invoke `requireUser()`, `requireConsentedUser()`, `requireConsentedDonor()`, or `requireAdmin()` before any database read or mutation.
+3. **Domain & Validation Layer (`lib/`)**: Inputs pass strict `zod` schemas (`lib/validation.ts`), verification states are derived consistently by `getDonorVerification()`, and image uploads are checked via magic bytes (`detectImageFormatFromBytes`) and stripped of EXIF metadata by `sharp` (`sanitizeDonorCardImage`).
+4. **PostgreSQL & Storage (`supabase/migrations/`)**: RLS policies enforce per-owner or `public.is_admin()` access on every table and storage folder. Sensitive mutations (`review_donor_card`, `guard_donor_card_mutation`, `enforce_blood_request_limits`) execute server-side in PostgreSQL triggers and `SECURITY DEFINER` RPCs.
+
+---
+
+## 6. Project Structure
+
+```text
+Bloodlink/
+├── app/
+│   ├── globals.css                      # Tailwind v4 tokens, Swiss typography, Leaflet popup & print CSS
+│   ├── layout.tsx                       # Root metadata, icons, Geist fonts
+│   ├── manifest.ts                      # Web app manifest referencing 192px/512px icons
+│   ├── page.tsx                         # Public landing page (redirects authenticated sessions)
+│   ├── barangays.ts                     # Authoritative list of 22 Manolo Fortich barangays
+│   ├── hospitals.ts                     # 3 partner hospitals in Manolo Fortich
+│   ├── donation-sites.ts                # Typed constant for MHO, Tankulan Court, and NBSC venues
+│   ├── request-urgency.ts               # Urgency enum & labels ('normal' -> Routine, 'urgent' -> Urgent)
+│   ├── auth/actions.ts                  # All Server Actions (auth, onboarding, requests, cards, SMS, review)
+│   ├── login/ & signup/ & onboarding/   # Split-screen auth, check-email notice, 2-step onboarding
+│   ├── privacy/ & terms/                # RA 10173 privacy notice & terms of use (placeholder copy)
+│   ├── dashboard/
+│   │   ├── layout.tsx & page.tsx        # Consented-donor gate + AppShell + Bento overview & card data loader
+│   │   ├── DonorDashboard.tsx           # 6-tab donor workspace with request gating & verification banners
+│   │   ├── DonorCardSection.tsx         # Onboarding Step 2 & Profile verification/card upload/removal UI
+│   │   ├── DonorLeafletMap.tsx          # Client-only Leaflet venue map with bounds sync
+│   │   └── donor-card/route.ts          # Multipart POST handler validating & storing sanitized card images
+│   └── admin/
+│       ├── layout.tsx & page.tsx        # Admin guard + pending badge count + Bento overview
+│       ├── login/ & mfa/                # Hidden admin login & TOTP enrollment/AAL2 verification
+│       ├── donors/
+│       │   ├── page.tsx                 # Unified verification queue, multi-facet search, expiry column
+│       │   ├── DonorActionsCell.tsx     # Donor status popover + review drawer trigger + SMS link
+│       │   ├── DonorCardReviewDrawer.tsx # Signed-URL image review + editable card #/expiry + Next Pending
+│       │   ├── card-preview/route.ts    # Admin-only JSON endpoint generating 120s signed URLs
+│       │   └── [id]/page.tsx            # Explicit single-donor view (isolated health disclosure view)
+│       ├── requests/
+│       │   ├── page.tsx                 # Queue showing requester verification badges & lapsed flags
+│       │   └── history/page.tsx         # Redirects legacy bookmarks cleanly to /admin/reports
+│       ├── reports/
+│       │   ├── page.tsx                 # Filtered analytics, SVG charts, verification counts, decision log
+│       │   ├── PrintReportButton.tsx    # Print / Save as PDF trigger
+│       │   └── export/route.ts          # Formula-escaped UTF-8 BOM CSV export route
+│       ├── sms/                         # Verified & consented SMS composer & audit log
+│       └── map/                         # Admin 22-barangay verified active donor coverage map
+├── components/ui/                       # Shared design system primitives (AppShell, AuthShell, Sidebar, Loader, Card, DataTable, FileDropzone, ImagePreview, StatusBadge, Skeleton, etc.)
+├── hooks/useDelayedPending.ts           # 135ms delay / 400ms minimum hold timer hook
+├── lib/                                 # Server & shared business logic (auth, roles, donor-cards, reports, donor-search, phone, status, twilio, validation, constants)
+├── utils/supabase/                      # SSR & browser Supabase client factories
+├── supabase/
+│   ├── migrations/0001..0005_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS & storage setup
+│   ├── admin_promote.sql                # Owner-run SQL script to promote an admin account
+│   └── tests/                           # Transactional SQL RLS & storage verification scripts
+├── docs/                                # ADMIN_SETUP.md and SECURITY.md manual checklists
+├── public/                              # Cropped logos, manifest icons, Loader WASM & loader.lottie
+├── tests/                               # Vitest unit test suites
+├── proxy.ts                             # Next.js 16 SSR cookie refresh & route gating
+└── next.config.ts                       # CSP, HSTS, X-Frame-Options, Permissions-Policy headers
+```
+
+---
+
+## 7. Database Schema, Functions, and RLS Summary
+
+### 7.1 Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    AUTH_USERS ||--|| PROFILES : "1:1 id"
+    PROFILES ||--o{ DONOR_CARDS : "has history (max 1 active)"
+    AUTH_USERS ||--o{ BLOOD_REQUESTS : "submits (requester_id)"
+    AUTH_USERS ||--o{ CONSENT_RECORDS : "accepts version"
+    AUTH_USERS ||--o{ DATA_REQUESTS : "logs export/deletion"
+    PROFILES ||--o{ BLOOD_ASSIGNMENTS : "assigned donor"
+    BLOOD_REQUESTS ||--o{ BLOOD_ASSIGNMENTS : "fulfills"
+    BLOOD_INVENTORY {
+        uuid id PK
+        text blood_type UK
+        int units_available
+        int minimum_stock
+    }
+    AUTH_USERS ||--o{ SMS_LOGS : "admin sends"
+    PROFILES ||--o{ SMS_LOGS : "recipient_donor_id"
+    AUTH_USERS ||--o{ ADMIN_AUDIT_LOG : "admin acts"
+```
+
+### 7.2 Data Dictionary
+
+| Table | Key Columns | Constraints / Notes |
+| :--- | :--- | :--- |
+| `public.profiles` | `id` (uuid PK -> `auth.users`), `email`, `full_name`, `contact_number`, `barangay`, `blood_type`, `availability`, `role` (`'donor' \| 'admin'`), `consent` (bool), `sms_opt_out` (bool), `verification_status` (`'unverified' \| 'pending' \| 'approved' \| 'rejected'`), `verification_grace_until` (timestamptz), `donor_status` (`'active' \| 'inactive' \| 'unavailable' \| 'deferred'`), `previous_donation_count` (int >= 0), `medical_condition_status`, `medical_condition_details` | Authoritative role store; `handle_new_user()` forces `role = 'donor'`; `prevent_profile_privilege_escalation()` blocks donor updates to `role`, `verification_status`, `verification_grace_until`, `donor_status`, and `consent`. |
+| `public.donor_cards` | `id` (uuid PK), `donor_id` (uuid -> `profiles`), `storage_path` (unique text), `status` (`'pending' \| 'approved' \| 'rejected'`), `card_number` (text nullable), `issued_date` (date nullable), `expires_on` (date nullable), `verified_until` (date nullable), `rejection_reason` (text nullable), `reviewed_by` (uuid -> `auth.users`), `reviewed_at` (timestamptz), `superseded_at` (timestamptz) | Partial unique index guarantees at most 1 row with `superseded_at IS NULL` per `donor_id`. Replacement retains prior rows with `superseded_at = now()`. |
+| `public.donor_card_status_summary` | `donor_id`, `status`, `issued_date`, `expires_on`, `updated_at`, `verified_until` | `security_invoker = true` read-only view of active cards excluding `storage_path`, `card_number`, and `rejection_reason`. |
+| `public.consent_records` | `id` (uuid PK), `user_id` (uuid -> `auth.users`), `policy_version` (text), `accepted_at` (timestamptz) | Unique `(user_id, policy_version)`. Insert trigger sets `profiles.consent = true`. |
+| `public.blood_requests` | `id` (uuid PK), `requester_id` (uuid -> `auth.users`), `requester_name`, `requester_email`, `patient_name`, `blood_type`, `units_needed` (int `1..10`), `urgency` (`'normal' \| 'urgent' \| 'critical'`), `barangay`, `hospital`, `reason`, `status` (`'pending' \| 'approved' \| 'rejected' \| 'fulfilled'`), `created_at`, `updated_at` | `enforce_blood_request_limits()` trigger validates consent, enforces `1..10` units, caps at `3` open pending and `5` daily submissions, and forces `status = 'pending'` on insert. |
+| `public.blood_inventory` | `id`, `blood_type` (unique), `units_available`, `minimum_stock`, timestamps | Admin-only table provisioned by migration `0002`. |
+| `public.blood_assignments` | `id`, `request_id` (-> `blood_requests`), `donor_id` (-> `profiles`), `donor_name`, `donor_barangay`, `blood_type`, `units_needed`, `status` (`'assigned' \| 'completed' \| 'cancelled'`) | Admin-managed assignments; donors can `SELECT` their own rows. |
+| `public.data_requests` | `id`, `user_id` (-> `auth.users`), `request_type` (`'export' \| 'deletion'`), `reason`, `status` (`'pending' \| 'completed' \| 'rejected'`), `created_at` | Tracks RA 10173 data subject requests. |
+| `public.sms_logs` | `id`, `admin_id`, `recipient_donor_id`, `sms_type` (`'custom' \| 'request_status'`), `status` (`'sent' \| 'failed' \| 'skipped_opt_out' \| 'skipped_no_consent' \| 'skipped_unverified' \| 'rate_limited'`), `created_at` | Audit metadata only — message bodies and full phone numbers are **never** persisted. |
+| `public.admin_audit_log` | `id`, `admin_id`, `action`, `target_type` (`'blood_request' \| 'profile' \| 'data_request' \| 'donor_card'`), `target_id`, `old_status`, `new_status`, `created_at` | Records request, donor status, and donor card verification decisions. |
+
+### 7.3 Row Level Security & Storage Summary
+- **Default Deny:** `ENABLE ROW LEVEL SECURITY` is applied to every `public.*` table (`0002`, `0003`, `0004`).
+- **Admin Predicate (`public.is_admin()`):** `SECURITY DEFINER STABLE` function with fixed `search_path = public, auth` querying `public.profiles` for `id = auth.uid() AND role = 'admin'` — client `user_metadata` is never trusted.
+- **Storage Bucket (`donor-cards`):** Created with `public = false`, `file_size_limit = 5242880` (5 MB), allowed MIME types `image/jpeg`, `image/png`, `image/webp`, and path structure `{donor_id}/{uuid}.{ext}`. Policies allow donors to `INSERT`/`SELECT`/`DELETE` solely inside folder `(storage.foldername(name))[1] = auth.uid()::text`, and allow admins to `SELECT`/`DELETE` any object via `public.is_admin()`.
+- **Transactional Review RPC (`public.review_donor_card`):** Checks `public.is_admin()`, validates decision and rejection reason (`>= 3` chars), computes `verified_until` (`coalesce(p_expires_on, current_manila_date + interval '12 months')`), updates `donor_cards`, synchronizes `profiles.verification_status` (clearing `verification_grace_until`), and inserts into `admin_audit_log` in a single atomic transaction.
+
+---
+
+## 8. Roles and Permissions Matrix
+
+| Capabilities / Routes | Anonymous | Donor (No Consent / Step 1) | Donor (Step 2 / Card Deleted) | Donor (Pending / Rejected / Expired Card) | Donor (Verified: Approved / Expiring Soon / Active Grace) | Admin |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Public Landing `/`, `/privacy`, `/terms` | Yes | Redirects | Redirects | Redirects | Redirects | Redirects `/admin` |
+| `/onboarding` Step 1 (Profile & RA 10173 Consent) | Redirects `/login` | Yes | Skips to Step 2 | Redirects `/dashboard` | Redirects `/dashboard` | Redirects `/admin` |
+| `/onboarding?step=2` & `POST /dashboard/donor-card` | Redirects `/login` | Blocked (Step 1 first) | Yes | Allowed (Re-upload/Replace in Profile) | Allowed (Replace/Upload in Profile) | Redirects `/admin` |
+| `/dashboard` (`Overview`, `Profile`, `Availability`, `My requests`, `Map`) | Redirects `/login` | Redirects `/onboarding` | Redirects `/onboarding?step=2` | Yes (Limited mode + banner) | Yes (Full access) | Redirects `/admin` |
+| `submitBloodRequest()` (UI & Server Action) | Denied | Denied | Denied | Blocked unless `REQUIRE_VERIFIED_DONOR_CARD=false` & non-expired pending card | Allowed (`<= 3` open, `<= 5/day`) | N/A |
+| `deleteDonorCard()` (deletes active row + storage file) | Denied | Denied | No-op | Resets to `unverified` -> Step 2 | Resets to `unverified` -> Step 2 | N/A |
+| `/admin`, `/admin/donors`, `/admin/requests`, `/admin/reports`, `/admin/sms`, `/admin/map`, `/admin/mfa` | Redirects `/admin/login` | Denied | Denied | Denied | Denied | Yes (`aal2` if MFA enabled) |
+| `reviewDonorCard()` & `/admin/donors/card-preview` | Denied | Denied | Denied | Denied | Denied | Yes |
+
+---
+
+## 9. Core Flow Diagrams
+
+### 9.1 Login Routing, 2-Step Onboarding & Card Verification Flow
+
+```mermaid
+sequenceDiagram
+    actor D as Donor
+    participant App as Next.js App / Actions
+    participant Guard as getDonorVerification()
+    participant DB as Supabase Postgres + Storage
+    actor A as Administrator
+
+    D->>App: Sign in via /login
+    App->>DB: Check profiles.role, consent_records, active donor_cards
+    alt Role == admin
+        App-->>D: Redirect /admin (or /admin/mfa)
+    else No consent_records for CONSENT_POLICY_VERSION
+        App-->>D: Redirect /onboarding (Step 1 of 2)
+        D->>App: Submit profile + RA 10173 consent
+        App->>DB: Save profile + consent_records -> Redirect /onboarding?step=2
+    else Consent present, no active card & no active grace
+        App-->>D: Redirect /onboarding?step=2 (Step 2 of 2)
+        D->>App: Upload compressed card photo -> POST /dashboard/donor-card
+        App->>App: Validate magic bytes, strip EXIF & resize via sharp
+        App->>DB: Store in private bucket + insert donor_cards (trigger sets profile = 'pending')
+        App-->>D: Redirect /dashboard (Limited Mode: Pending banner)
+    else Verified or card on file
+        App-->>D: Redirect /dashboard
+    end
+
+    A->>App: Open /admin/donors -> Pending Queue (oldest first)
+    App->>DB: Generate 120s signed URL after requireAdmin() check
+    A->>App: Confirm optional card #/expiry -> Approve or Reject (with reason)
+    App->>DB: review_donor_card() RPC (updates donor_cards + profiles.verification_status + admin_audit_log)
+```
+
+### 9.2 Card Expiry, Existing-Donor Grace Window & Blood Request Gating
+
+```mermaid
+flowchart TD
+    Start([getDonorVerification: profile, activeCard]) --> HasCard{Active non-superseded<br/>card exists?}
+    HasCard -->|Yes| CardStat{Card status?}
+    CardStat -->|rejected| S_REJ[Status: rejected<br/>Requests Blocked]
+    CardStat -->|pending| S_PEN{REQUIRE_VERIFIED_DONOR_CARD?}
+    S_PEN -->|true default| BlockPen[Status: pending<br/>Requests Blocked]
+    S_PEN -->|false| AllowPen[Status: pending<br/>Allowed if non-expired]
+    CardStat -->|approved| ExpCheck{effectiveExpiry = expires_on ?? verified_until<br/>is past Manila today?}
+    ExpCheck -->|Yes| S_EXP[Status: expired<br/>Requests Blocked]
+    ExpCheck -->|<= 30 days left| S_SOON[Status: expiring_soon<br/>Allowed + Renew Banner]
+    ExpCheck -->|> 30 days or unset| S_APP[Status: approved<br/>Full Access]
+
+    HasCard -->|No| Grace{profile.verification_status == approved<br/>AND grace_until >= now?}
+    Grace -->|Yes| S_GRACE[Status: approved with Grace<br/>Allowed + Upload Deadline Banner]
+    Grace -->|No| S_UNV[Status: unverified / rejected<br/>Requests Blocked]
+```
+
+### 9.3 Admin Request Review, SMS Outreach, and Reporting Flow
+
+```mermaid
+flowchart LR
+    Req[Blood Request Submission<br/>Units 1..10, Verified Check, 3 Open / 5 Daily Caps] --> Q["/admin/requests<br/>Displays Requester Verification & Lapsed Flag"]
+    Q -->|Update Status: approved/rejected/fulfilled| Audit["admin_audit_log + Optional Status SMS"]
+    Q -->|Filtered by Date/Blood/Hospital/Barangay| Rep["/admin/reports<br/>Analytics, Verification Counts Only, BOM CSV Export"]
+    Verified["Verified & Consented Donors<br/>(isVerified = approved | expiring_soon)"] --> Map["/admin/map<br/>22-Barangay Verified Active Counts"]
+    Verified --> SMS["/admin/sms & sendDonorSms()<br/>Not Opted Out, Max 10 Recipients, 30/hr Limit, Metadata sms_logs"]
+```
+
+---
+
+## 10. Security and Privacy Controls
+
+- **Database-Authoritative Roles:** `profiles.role` defaults to `'donor'` in SQL (`0001`, `0005`), public signup ignores metadata role claims, and only the offline owner SQL script (`supabase/admin_promote.sql`) creates administrators.
+- **No Unverified Server Sessions:** Both `proxy.ts` and `lib/auth.ts` call `supabase.auth.getUser()` rather than reading unverified cookies (`getSession()`).
+- **Atomic Verification Sync & Anti-Escalation:** Non-admin updates to `role`, `verification_status`, `verification_grace_until`, `donor_status`, and `consent` are rejected at the trigger level (`prevent_profile_privilege_escalation()`), while donor card uploads/removals and admin decisions (`review_donor_card()`) synchronize `donor_cards` and `profiles.verification_status` atomically.
+- **Private Image Pipeline:** Client resizing (`1600px`) is paired with strict server-side verification (`detectImageFormatFromBytes` for JPEG/PNG/WebP), `sharp` re-encoding to strip EXIF/GPS/IPTC/XMP tags, server-generated UUID object paths (`{donor_id}/{uuid}.{ext}`), `Cache-Control: no-store`, and `120s–180s` signed URLs never exposing `storage_path` to client props or reports.
+- **Abuse, SMS & Input Controls:** Every action validates via `zod`; blood requests are capped at `3` open pending and `5` per 24 hours in both actions and SQL triggers; SMS is limited to verified, consented, non-opted-out donors with `30`/hour per-admin limits and metadata-only `sms_logs`. Reports CSV exports escape spreadsheet formulas (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- **HTTP Security Headers (`next.config.ts`):** Configures `Content-Security-Policy` (`self`, `'wasm-unsafe-eval'` for self-hosted dotLottie WASM, Supabase HTTPS/WSS, OpenStreetMap tile domains), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`.
+- **Relation to RA 10173:** Implements consent versioning (`consent_records`), least-privilege directory queries (isolating `medical_condition_details` to `/admin/donors/[id]`), communication opt-out (`sms_opt_out`), and `export`/`deletion` tracking (`data_requests`). *Note: Formal RA 10173 compliance also requires organizational policies, DPO appointment, legal copy replacement, and Supabase Dashboard settings documented in `docs/SECURITY.md`.*
+
+---
+
+## 11. UI/UX Design System
+
+- **Palette Tokens (`app/globals.css`):**
+  - Brand Primary `#B22222` (`--primary`), Critical/Urgent `#FF0000` (`--critical`), Accent `#FF4500` (`--accent`), Success/Verified `#00CED1` with high-contrast dark ink `#062E2F` (`--success` / `--success-ink`), Secondary `#4682B4` (`--secondary`), Pending Amber `#FEF3C7`/`#78350F`, Off-White Canvas `#FAFAF8` (`--background`), Card Surface `#FFFFFF`, Near-Black Text `#111111`.
+- **Typography & Layout:** Swiss/International typographic hierarchy using **Geist** sans & mono (`tabular-nums` for metrics and units), `SectionLabel` uppercase micro-labels, `8px` spacing discipline, shared `0.5rem` (`8px`) corner radius, and 12-column responsive Bento grids (`320px` single-column -> tablet 2-col -> desktop 12-col).
+- **Navigation Shell (`AppShell`, `Sidebar`):** Shared collapsible fixed rail (`64px` collapsed -> `240px` hover/focus overlay without layout reflow on `md+`) and off-canvas drawer + sticky topbar on `<768px` phones with `44px` minimum touch targets and persistent footer logout.
+- **Loading & Accessibility:** Immediate delayed feedback via `useDelayedPending` (`135ms` delay, `400ms` min hold) triggering inline button/nav `<Loader />` and a transparent screen-centered `xl` (`clamp(72px, 10vw, 96px)`) dotLottie indicator (`CenteredScreenLoader`), paired with route-level `loading.tsx` skeletons and `prefers-reduced-motion` fallbacks.
+
+---
+
+## 12. Setup Guide
 
 ### Prerequisites
-1. Node.js and npm.
-2. A Supabase project with the base `public.profiles` table, then run:
-   - `supabase/blood_requests.sql`
-   - `supabase/profile_donor_health.sql` (adds donor history/health columns to `profiles` and executes `notify pgrst, 'reload schema'`).
-3. `.env.local` configured with Supabase and (optionally) Twilio credentials (see Section 6).
+- Node.js `20+` (CI runs Node `22`) and `npm`
+- A Supabase project (PostgreSQL + Auth + Storage)
+- Optional: Twilio account for SMS dispatch
 
-### Commands
+### Installation
 ```bash
-# Install dependencies
 npm install
-
-# Run development server (http://localhost:3000)
-npm run dev
-
-# Build for production
-npm run build
-
-# Start production server
-npm run start
-
-# Run ESLint
-npm run lint
+cp .env.example .env.local
 ```
 
-- **Tests**: No test suite, test runner, or test scripts currently exist.
+### Environment Variables (`.env.example`)
 
----
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | — | Supabase Project URL (`Settings -> API`) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | — | Supabase public `anon` key (protected by RLS) |
+| `REQUIRE_VERIFIED_DONOR_CARD` | No | `true` | Blocks blood requests until approved & non-expired; set `false` to allow any uploaded pending/approved non-expired card |
+| `ADMIN_MFA_REQUIRED` | No | `false` | Set `true` to enforce `aal2` TOTP verification on `/admin/*` once admins enroll at `/admin/mfa` |
+| `TWILIO_ACCOUNT_SID` | No | — | Server-only Twilio Account SID for admin SMS & request alerts |
+| `TWILIO_AUTH_TOKEN` | No | — | Server-only Twilio Auth Token |
+| `TWILIO_FROM_NUMBER` | No | — | Verified Twilio sender phone number (E.164 format) |
 
-## 5. Key Flows
+### Database Setup — Exact SQL Run Order
+Execute these scripts sequentially in **Supabase Dashboard -> SQL Editor** (do **not** run legacy `supabase/blood_requests.sql` or `supabase/profile_donor_health.sql` afterwards):
 
-1. **Donor Signup, Login & Onboarding**
-   - `app/signup/page.tsx` submits to `signup()` (`app/auth/actions.ts`), creating a Supabase Auth user with `user_metadata.role = 'donor'` and redirecting to `/login`.
-   - `login()` (`app/auth/actions.ts`) routes admins (`user_metadata.role === 'admin'`) to `/admin`, donors without `user_metadata.consent === true` to `/onboarding` (`app/onboarding/page.tsx`), and consented donors to `/dashboard`.
-   - `completeOnboarding()` validates RA 10173 consent, donation count, and medical condition disclosure, updates `auth.users` metadata, and upserts `public.profiles`.
-2. **Donor Availability & Blood Request Submission**
-   - `app/dashboard/page.tsx` loads the donor's `profiles` row and renders `app/dashboard/DonorDashboard.tsx`.
-   - Donors can update `blood_type` and `availability` (`updateDonorAvailability()`), submit a blood request validated against `app/hospitals.ts` and `app/request-urgency.ts` (`submitBloodRequest()`), and view a Leaflet map of MHO & Barangay Tankulan Covered Court.
-3. **Admin Request Review & Auto-SMS**
-   - `app/admin/layout.tsx` restricts `/admin/*` to users with `user_metadata.role === 'admin'`.
-   - `app/admin/requests/page.tsx` lists requests by status; updating status invokes `updateBloodRequestStatus()` (`app/auth/actions.ts`), which updates `blood_requests`, optionally sends a Twilio SMS to the requester's `profiles.contact_number` when status changes to `approved`, `rejected`, or `fulfilled`, and redirects to `app/admin/requests/history/page.tsx`.
-4. **Admin Donor Directory & Custom SMS**
-   - `app/admin/donors/page.tsx` manages `verification_status` (`pending`, `approved`, `rejected`) and `donor_status` (`active`, `inactive`, `unavailable`, `deferred`) via `updateDonorStatus()`.
-   - `app/admin/sms/page.tsx` + `app/admin/sms/SmsComposer.tsx` send custom SMS to consented donors via `sendDonorSms()`. Philippine numbers starting with `09`, `9`, or `639` are normalized to `+63...`.
-5. **Admin Barangay Coverage Map**
-   - `app/admin/map/page.tsx` queries donor profiles and passes them to `app/admin/AdminMap.tsx`, which renders CircleMarkers across 22 hardcoded Manolo Fortich barangay coordinates and lists active donors for the selected barangay.
+1. `supabase/migrations/0001_profiles_and_roles.sql` — Creates `public.profiles`, `public.is_admin()`, `handle_new_user()`, and escalation guard triggers.
+2. `supabase/migrations/0002_rls_and_core_tables.sql` — Creates `blood_requests`, `blood_inventory`, `blood_assignments`, `consent_records`, `data_requests`, consent sync trigger, and table RLS policies.
+3. `supabase/migrations/0003_sms_audit_and_abuse_limits.sql` — Creates `sms_logs`, `admin_audit_log`, and database blood request cap triggers (`3` open / `5` daily).
+4. `supabase/migrations/0004_donor_cards.sql` — Creates `public.donor_cards`, `donor_card_status_summary`, private `donor-cards` bucket (`public = false`, 5 MB), and table/storage RLS.
+5. `supabase/migrations/0005_donor_verification_workflow.sql` — Adds `verification_grace_until` (default `30 days` for already-approved cardless donors), `'unverified'` state, `donor_cards.verified_until`, automatic profile status sync triggers, and transactional `public.review_donor_card()` RPC.
+6. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
 
----
+### Storage Bucket Setup
+Migration `0004_donor_cards.sql` creates `storage.buckets` (`id = 'donor-cards'`, `public = false`, `file_size_limit = 5242880`). If your Supabase permissions restrict SQL inserts into `storage.buckets`, create a private bucket named **`donor-cards`** manually via **Supabase Dashboard -> Storage -> New Bucket** (leave **Public bucket** toggled OFF, 5 MB limit) and re-run `0004` policies.
 
-## 6. Data and Integrations
+### Promoting the First Administrator
+1. Register the user at `/signup` (or invite in **Supabase Auth -> Users**).
+2. Edit `supabase/admin_promote.sql` (`target_email := 'admin@example.com'`) and execute it in the Supabase SQL Editor.
+3. Sign in at `/admin/login`. Full instructions are in [docs/ADMIN_SETUP.md](file:///C:/bloodlink/Bloodlink/docs/ADMIN_SETUP.md).
 
-### Database Tables (`supabase/blood_requests.sql`, `supabase/profile_donor_health.sql`)
-- `public.profiles` *(base creation SQL is not in the repo; altered by the SQL scripts)*: Stores donor/admin profile fields (`id`, `email`, `full_name`, `contact_number`, `barangay`, `blood_type`, `availability`, `role`, `consent`, `verification_status`, `donor_status`, `previous_donation_count`, `medical_condition_status`, `medical_condition_details`, `created_at`).
-- `public.blood_requests`: Blood requests (`requester_id`, `requester_name`, `requester_email`, `patient_name`, `blood_type`, `units_needed`, `urgency`, `barangay`, `hospital`, `reason`, `status`, timestamps). RLS allows authenticated donors to insert/read their own and admins to read/update all.
-- `public.blood_inventory` & `public.blood_assignments`: Defined with RLS policies in `supabase/blood_requests.sql`, currently **unused** in `app/`.
-
-### External Services
-- **Supabase Auth & Database** (`utils/supabase/server.ts`)
-- **Twilio REST API** (`https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json`) — requires Twilio account & sender enabled for the destination country (PH `09` numbers auto-convert to `+63`).
-- **OpenStreetMap Tile Server** (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`) via Leaflet.
-
-### Environment Variables (`.env.local`)
-```env
-# Required for Supabase
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-
-# Server-only, required for Twilio SMS features
-TWILIO_ACCOUNT_SID=your_account_sid
-TWILIO_AUTH_TOKEN=your_auth_token
-TWILIO_FROM_NUMBER=your_twilio_number
+### Running Commands
+```bash
+npm run dev      # Start local development server (http://localhost:3000)
+npm run lint     # Run ESLint 9 checks
+npx tsc --noEmit # Verify strict TypeScript types
+npm test         # Execute Vitest unit test suite
+npm run build    # Build production Next.js bundle
+npm run start    # Serve production build
 ```
 
 ---
 
-## 7. Quality Snapshot
+## 13. Deployment Notes & Manual Checklist
 
-- **Test Coverage**: None (no unit, integration, or E2E tests).
-- **Build/Lint Status**: Dependencies (`node_modules`) are not installed in the workspace yet, so `lint` / `tsc` / `build` have not been verified locally.
-- **Security Concerns**:
-  - **Admin role stored in `user_metadata`**: Both Next.js guards (`app/admin/layout.tsx`, `app/auth/actions.ts`) and Supabase RLS policies (`supabase/blood_requests.sql`) check `user_metadata.role === 'admin'`. In Supabase, authenticated users can update their own `user_metadata` via the public anon key, creating a privilege-escalation risk unless role is stored in `app_metadata` or a protected `profiles` column.
-  - **`/dashboard` lacks consent & admin/role checks**: `app/dashboard/page.tsx` only checks that a user is logged in and hardcodes `consent: true` in props (`line 73`), allowing unconsented users who navigate directly to `/dashboard` to bypass `/onboarding`.
-  - **No rate limiting or audit log on SMS**: `sendDonorSms()` and `updateBloodRequestStatus()` have no throttling or message logging.
-- **Bugs & Code Smells**:
-  - **Leaflet SSR hazard**: `app/dashboard/DonorDashboard.tsx` and `app/admin/AdminMap.tsx` import `react-leaflet` directly at top level without `next/dynamic(..., { ssr: false })`, which risks SSR `window is not defined` failures during rendering/build.
-  - **Urgency label bug**: `app/request-urgency.ts` defines `{ value: 'urgent', label: 'Urgent' }`, but `getRequestUrgencyLabel()` checks `urgency === 'critical'` instead of `'urgent'`.
-  - **Stray JSX text**: `app/dashboard/page.tsx` line 60 contains a stray `w` character outside JSX tags.
-  - **Hardcoded placeholder UI**: `DonorDashboard.tsx` displays hardcoded `"Weekends"`, `"3 active"` nearby requests, `"Donor status: active"`, non-persisted day-of-week checkboxes, and `'Poblacion'` fallback (`app/dashboard/page.tsx`, not in `app/barangays.ts`).
-  - **Dead/unused code**: `app/admin/AdminDashboard.tsx` (empty), `app/dashboard/DashboardGate.tsx` (unused), `app/signup/checke-mail/page.tsx` (unused/typo), unused `blood_inventory`/`blood_assignments` tables, and duplicated Twilio `fetch` logic in `app/auth/actions.ts`.
-  - **Default boilerplate metadata**: `app/layout.tsx` still uses `"Create Next App"` title and description.
-- **Missing Docs**: No `.env.example`, no base `profiles` table SQL/RLS definition, and no instructions for creating/promoting admin users.
-- **TODO/FIXME Comments**: None found.
+BloodLink builds cleanly for standard Node.js hosting (`npm run build && npm run start`) or Vercel Next.js App Router runtimes (`sharp` native binaries require standard Node serverless/container runtime rather than Edge runtime on `/dashboard/donor-card`).
+
+Before launch, complete the manual dashboard and governance items listed in [docs/SECURITY.md](file:///C:/bloodlink/Bloodlink/docs/SECURITY.md):
+- Enable email confirmation, strong password policies, leaked-password checks, Auth rate limits, CAPTCHA (Turnstile/hCaptcha), and automated backups in Supabase Dashboard.
+- Register your Philippine Twilio sender number/ID and set Twilio monthly spending caps and two-way `STOP` webhook synchronization.
+- Appoint a DPO, replace `[PLACEHOLDER]` legal text in `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/page.tsx`, and `app/dashboard/DonorCardSection.tsx`, and confirm `app/donation-sites.ts` coordinates on site.
 
 ---
 
-## 8. Unknowns to Clarify
+## 14. Testing
 
-1. **Base `profiles` table SQL & triggers**: What are the exact schema, constraints, triggers (e.g., on `auth.users` signup), and RLS policies for `public.profiles` in Supabase?
-2. **Email confirmation setting**: Is Supabase email confirmation enabled or disabled? (`signup()` redirects straight to `/login`, while `app/signup/checke-mail/page.tsx` exists unused.)
-3. **Admin provisioning**: How are admin accounts currently created/promoted (`user_metadata` vs `app_metadata` vs SQL)?
-4. **Inventory & assignment scope**: Are `blood_inventory` and `blood_assignments` in `supabase/blood_requests.sql` upcoming features or abandoned?
-5. **Urgency & donor request tracking**: Should urgency values be `normal`/`urgent` or include `critical`? Should donors be able to view the status of their own submitted blood requests?
-6. **Hosting & Twilio status**: Is Vercel the confirmed production target, and is the Twilio account production-ready for Philippine SMS delivery?
+- **Automated Unit Tests (`npm test` via Vitest):** `7` test files under `tests/`:
+  - `tests/donor-cards.test.ts` — Magic-byte validation, `sharp` EXIF stripping & resizing, `getDonorVerification()` across all 6 states + grace & 12-month re-verification windows, and `REQUIRE_VERIFIED_DONOR_CARD` eligibility toggling.
+  - `tests/roles.test.ts` — Profile role resolution, consent versioning, admin MFA checks, and `resolvePostLoginDestination()` routing order.
+  - `tests/donor-search.test.ts` — Initials matching, blood type normalization (`a neg`, `O+`), wildcard escaping, and Filter hygiene.
+  - `tests/reports.test.ts` — Aggregations, turnaround calculation, separated blood/unit counts, and Excel-safe CSV formula escaping.
+  - `tests/validation.test.ts`, `tests/phone.test.ts`, `tests/donation-sites.test.ts` — Input schemas, PH phone formatting, and typed venue integrity.
+- **Database RLS Assertions:** `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` verify cross-user isolation, non-admin RPC blocks, and atomic upload/replace/delete status sync.
+- **CI Pipeline (`.github/workflows/ci.yml`):** Executes `npm run lint`, `npx next typegen && npx tsc --noEmit`, `npm test`, and `npm run build`.
 
 ---
 
-## Top 10 Improvement Opportunities (Ranked by Impact)
+## 15. Limitations, Future Work, and Glossary
 
-1. **Harden admin authorization (Security)** — Move admin role verification from user-editable `user_metadata` to `app_metadata` or a protected `profiles.role` column, and update RLS policies in `supabase/blood_requests.sql`, `app/admin/layout.tsx`, and `app/auth/actions.ts`.
-2. **Complete reproducible database & env setup** — Commit the base `public.profiles` table SQL/RLS script in `supabase/` and add a `.env.example` file with admin-setup instructions.
-3. **Load Leaflet maps client-only** — Dynamically import map components in `app/dashboard/DonorDashboard.tsx` and `app/admin/AdminMap.tsx` with `next/dynamic(..., { ssr: false })` to prevent SSR crashes.
-4. **Enforce onboarding & consent gates cleanly** — Check actual consent/profile status in `app/dashboard/page.tsx`, pre-populate `app/onboarding/page.tsx` with signup metadata, and remove unused `app/dashboard/DashboardGate.tsx`.
-5. **Replace hardcoded donor dashboard placeholders with live data** — Query real `donor_status`, `availability`, and the donor's own submitted `blood_requests` for `DonorDashboard.tsx`, and wire or remove the day-of-week checkboxes.
-6. **Fix UI & domain logic bugs** — Fix `getRequestUrgencyLabel()` in `app/request-urgency.ts` (`'urgent'` vs `'critical'`), remove the stray `w` in `app/dashboard/page.tsx`, align the `'Poblacion'` fallback with `app/barangays.ts`, and update `app/layout.tsx` metadata.
-7. **Consolidate Twilio SMS helper & add audit logging/rate limiting** — Extract a shared SMS helper in `app/auth/actions.ts`, log sent SMS attempts in Supabase, and guard against repeated/accidental sends.
-8. **Build or clean up `blood_inventory` & `blood_assignments`** — Either implement admin stock/donor-matching UI around those tables or remove dead schema definitions.
-9. **Add automated tests & CI checks** — Add unit/integration tests for server actions, phone normalization, and core flows, plus CI checks for `lint`, `tsc --noEmit`, and `next build`.
-10. **Clean up dead code and navigation** — Remove empty `app/admin/AdminDashboard.tsx`, unused `app/signup/checke-mail/page.tsx`, and unused default SVGs in `public/`; switch `<a>` tags in `app/admin/layout.tsx` to Next.js `<Link>`.
+### Limitations and Future Work
+- **Inventory & Assignment UI:** `blood_inventory` and `blood_assignments` tables have schemas and admin RLS policies (`0002`), but dedicated UI pages to increment/decrement blood unit stock or assign donors to requests are not yet implemented.
+- **Automated Two-Way SMS & Expiry Notifications:** `sms_opt_out` is toggled inside the donor dashboard; incoming carrier `STOP` webhooks and automated pre-expiry SMS reminders (`expiring_soon` / grace reminders) remain future enhancements.
+- **End-to-End Authenticated Browser Harness:** Automated E2E tests against a seeded live Supabase Auth/Storage sandbox are not yet committed to CI.
+
+### Glossary
+| Term | Definition |
+| :--- | :--- |
+| **App Router / SSR** | Next.js architecture rendering Server Components on the server before streaming HTML to the client. |
+| **Server Action** | Next.js `'use server'` RPC endpoint invoked directly from React forms or transitions with server-side auth enforcement. |
+| **RLS (Row Level Security)** | PostgreSQL authorization rules evaluated per row inside the database engine for every query. |
+| **AAL2 / TOTP MFA** | Supabase Authenticator Assurance Level 2 verified using a Time-based One-Time Password authenticator app. |
+| **RA 10173** | Republic Act No. 10173, the Philippine Data Privacy Act of 2012 governing personal and sensitive personal information. |
+| **EXIF** | Exchangeable Image File Format metadata embedded by smartphone cameras (including GPS location, timestamps, and device model). |
+| **MHO / NBSC** | Manolo Fortich Municipal Health Office and Northern Bukidnon State College — local blood donation venues mapped on the donor portal. |
+| **CSP** | HTTP `Content-Security-Policy` header restricting allowed script, style, image, font, and connection origins. |
+
+---
+
+## 16. Appendix: Architectural Decisions & Thesis Rationale ("Paper Helper")
+
+| Decision | Chosen Approach | Rationale for Methodology / Defense Discussion |
+| :--- | :--- | :--- |
+| **Verification at registration vs. per-request upload** | Verify donor card once during onboarding Step 2 and reuse across requests | Eliminates friction during urgent hospital blood requests, prevents duplicate private-storage files, and establishes trustworthy pre-vetted donor counts across SMS outreach and coverage maps. |
+| **Database-backed role & single verification state** | Store `role` and `verification_status` in `public.profiles` synchronized atomically with `donor_cards` via `review_donor_card()` RPC | Prevents client-side JWT `user_metadata` tampering and eliminates drift between "account verification" and "donor card status." |
+| **Client compression + Server magic-byte & `sharp` sanitization** | Downscale on mobile in browser, then re-verify binary header and strip EXIF with `sharp` server-side | Balances slow rural mobile data uploads with strict defense-in-depth against spoofed file extensions and accidental GPS/location leakage in uploaded photos. |
+| **Uniform verification derivation (`getDonorVerification`)** | Compute `unverified \| pending \| approved \| expiring_soon \| expired \| rejected` at read time via Manila date (`+08:00`) | Automatically enforces explicit card expiry dates, 12-month re-verification periods, and grandfathered grace deadlines in real time without brittle external cron infrastructure. |
+| **Privacy-minimizing admin views** | Omit `medical_condition_details`, `storage_path`, card numbers, and SMS message bodies from lists, reports, and CSV exports | Applies data minimization under RA 10173 by isolating sensitive disclosures and card files to explicit single-record admin review flows. |
