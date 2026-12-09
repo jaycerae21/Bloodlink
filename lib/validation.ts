@@ -169,3 +169,56 @@ export const dataRequestSchema = z.object({
 export const smsOptOutSchema = z.object({
   sms_opt_out: z.enum(['true', 'false']).transform((val) => val === 'true'),
 })
+
+const optionalYmdSchema = z
+  .string()
+  .trim()
+  .refine((val) => val === '' || /^\d{4}-\d{2}-\d{2}$/.test(val), {
+    message: 'Enter a valid date (YYYY-MM-DD).',
+  })
+  .optional()
+  .default('')
+
+export const donorCardMetaSchema = z
+  .object({
+    card_number: z
+      .string()
+      .trim()
+      .max(64, 'Card number must be 64 characters or fewer.')
+      .optional()
+      .default(''),
+    issued_date: optionalYmdSchema,
+    expires_on: optionalYmdSchema,
+  })
+  .refine(
+    (data) =>
+      !data.issued_date ||
+      !data.expires_on ||
+      data.expires_on >= data.issued_date,
+    {
+      message: 'Expiry date must be on or after the issue date.',
+      path: ['expires_on'],
+    },
+  )
+
+export const donorCardReviewSchema = z
+  .object({
+    donor_id: z.string().uuid('Invalid donor identifier.'),
+    card_id: z.string().uuid('Invalid donor card identifier.'),
+    decision: z.enum(['approved', 'rejected'], {
+      error: 'Select Approve or Reject.',
+    }),
+    rejection_reason: z
+      .string()
+      .trim()
+      .max(300, 'Keep rejection reason to 300 characters or fewer.')
+      .optional()
+      .default(''),
+  })
+  .refine(
+    (data) => data.decision !== 'rejected' || data.rejection_reason.length >= 3,
+    {
+      message: 'Please provide a rejection reason when rejecting a donor card.',
+      path: ['rejection_reason'],
+    },
+  )
