@@ -12,26 +12,54 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant
   size?: ButtonSize
   loading?: boolean
+  leftIcon?: React.ReactNode
+  rightIcon?: React.ReactNode
+  ref?: React.Ref<HTMLButtonElement>
 }
 
 export function Button({
   variant = 'primary',
   size = 'md',
   loading = false,
+  leftIcon,
+  rightIcon,
   disabled,
   className,
   children,
+  ref,
   ...props
 }: ButtonProps) {
   return (
     <button
+      ref={ref}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={buttonStyles({ variant, size, className })}
       {...props}
     >
-      {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}
-      <span className="leading-5">{children}</span>
+      {loading ? (
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      ) : leftIcon ? (
+        <span
+          className="inline-flex shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4"
+          aria-hidden="true"
+        >
+          {leftIcon}
+        </span>
+      ) : null}
+      {children != null && (
+        <span className="inline-flex items-center justify-center gap-2 leading-none">
+          {children}
+        </span>
+      )}
+      {!loading && rightIcon && (
+        <span
+          className="inline-flex shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4"
+          aria-hidden="true"
+        >
+          {rightIcon}
+        </span>
+      )}
     </button>
   )
 }
