@@ -1,7 +1,13 @@
 'use client'
 
-import { sendDonorSms } from '@/app/auth/actions'
+import { Send } from 'lucide-react'
 import { useState } from 'react'
+import { sendDonorSms } from '@/app/auth/actions'
+import { SubmitButton } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { SectionLabel } from '@/components/ui/SectionLabel'
+import { Select } from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
 
 type Donor = {
   id: string
@@ -26,48 +32,54 @@ export default function SmsComposer({
   )
 
   return (
-    <form action={sendDonorSms} className="mt-5 max-w-2xl space-y-4 rounded-xl bg-white p-5 shadow-sm">
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">Choose a donor</span>
-        <select
+    <Card className="animate-fade-up max-w-2xl" padding="lg">
+      <form action={sendDonorSms} className="space-y-5">
+        <div className="border-b border-border pb-4">
+          <SectionLabel tone="secondary">Twilio dispatch</SectionLabel>
+          <h2 className="mt-1 text-lg font-semibold tracking-tight text-foreground">
+            Compose donor message
+          </h2>
+        </div>
+
+        <Select
           name="donor_id"
+          label="Choose a donor"
           value={selectedDonorId}
           onChange={(event) => setSelectedDonorId(event.target.value)}
           required
-          className="w-full rounded-lg border border-gray-300 px-3 py-2"
         >
           {donors.map((donor) => (
             <option key={donor.id} value={donor.id}>
               {donor.full_name ?? 'Donor'} — {donor.contact_number}
             </option>
           ))}
-        </select>
-      </label>
+        </Select>
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">Message</span>
-        <textarea
-          name="message"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          required
-          rows={5}
-          maxLength={1000}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2"
-        />
-        <span className="mt-1 block text-right text-xs text-gray-500">{message.length}/1000</span>
-      </label>
+        <div>
+          <Textarea
+            name="message"
+            label="Message"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            required
+            rows={5}
+            maxLength={1000}
+          />
+          <p className="mt-1.5 text-right font-mono text-xs text-muted">
+            {message.length}/1000
+          </p>
+        </div>
 
-      <button
-        type="submit"
-        disabled={!donors.length}
-        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        Send SMS
-      </button>
-      <p className="text-xs text-gray-500">
-        The message will be sent to the donor’s saved number through the configured SMS provider.
-      </p>
-    </form>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="text-xs text-muted">
+            Philippine numbers starting with 09 are formatted to +63 automatically.
+          </p>
+          <SubmitButton disabled={!donors.length} pendingText="Sending SMS...">
+            <Send className="h-4 w-4" aria-hidden="true" />
+            Send SMS
+          </SubmitButton>
+        </div>
+      </form>
+    </Card>
   )
 }
