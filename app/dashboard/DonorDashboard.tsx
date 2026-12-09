@@ -687,8 +687,9 @@ export default function DonorDashboard({
                       <span className="font-semibold text-foreground">
                         {req.patient_name}
                       </span>
-                      <span className="font-mono text-xs font-bold text-primary">
-                        {req.blood_type} × {req.units_needed}
+                      <Badge variant="rejected">{req.blood_type}</Badge>
+                      <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                        {req.units_needed} unit{req.units_needed === 1 ? '' : 's'}
                       </span>
                       <StatusBadge status={req.urgency} />
                     </div>

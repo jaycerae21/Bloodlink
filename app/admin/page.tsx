@@ -123,10 +123,8 @@ export default async function AdminPage() {
                   className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-base font-bold text-primary">
-                      {req.blood_type}
-                    </span>
-                    <span className="text-xs text-muted">
+                    <Badge variant="rejected">{req.blood_type}</Badge>
+                    <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                       {req.units_needed} unit{req.units_needed === 1 ? '' : 's'}
                     </span>
                   </div>
@@ -150,10 +148,10 @@ export default async function AdminPage() {
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <Link
-              href="/admin/requests/history"
+              href="/admin/reports"
               className="inline-flex min-h-[44px] items-center text-xs font-medium text-secondary hover:underline sm:min-h-0"
             >
-              Decision history
+              View reports
             </Link>
           </div>
         </Card>
