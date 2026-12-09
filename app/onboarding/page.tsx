@@ -7,6 +7,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
 import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
@@ -196,6 +197,8 @@ export default async function OnboardingPage({
             >
               Accept and continue to dashboard
             </SubmitButton>
+
+            <FormPendingBanner message="Saving your donor profile..." />
           </form>
         </Card>
       </div>
