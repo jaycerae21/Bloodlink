@@ -1,7 +1,13 @@
+import { AlertCircle, CheckCircle2 } from 'lucide-react'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { logout } from '@/app/auth/actions'
 import DonorDashboard from '@/app/dashboard/DonorDashboard'
+import { Badge } from '@/components/ui/Badge'
+import { SubmitButton } from '@/components/ui/Button'
+import { Logo } from '@/components/ui/Logo'
+import { SectionLabel } from '@/components/ui/SectionLabel'
 import { createClient } from '@/utils/supabase/server'
-import { redirect } from 'next/navigation'
 
 export default async function DashboardPage({
   searchParams,
@@ -32,36 +38,56 @@ export default async function DashboardPage({
   const bloodType = savedBloodType && savedBloodType !== 'Not set' ? savedBloodType : 'Unknown'
 
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-900">
-      <header className="border-b border-red-100 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-red-600">
-              Blood Donor System
-            </p>
-            <h1 className="mt-1 text-xl font-bold text-gray-900">Donor Dashboard</h1>
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-4">
+            <Link href="/" className="inline-flex items-center">
+              <Logo variant="full" size="sm" priority />
+            </Link>
+            <span className="hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
+            <div className="hidden sm:block">
+              <SectionLabel>Donor portal</SectionLabel>
+              <p className="text-sm font-semibold text-foreground">Donor Dashboard</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden rounded-full bg-red-50 px-3 py-1 text-sm font-medium text-red-700 sm:inline-block">
+            <Badge variant="neutral" className="hidden sm:inline-flex">
               {data.user.email}
-            </span>
+            </Badge>
             <form action={logout}>
-              <button
-                type="submit"
-                className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-              >
+              <SubmitButton size="sm" pendingText="Logging out...">
                 Log out
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>
       </header>
-w
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {params.error && <p className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">Request failed: {params.error}</p>}
-        {params.request === 'success' && <p className="mb-5 rounded-xl bg-green-50 p-4 text-sm text-green-700">Request sent to the admin successfully.</p>}
-        {params.profile === 'updated' && <p className="mb-5 rounded-xl bg-green-50 p-4 text-sm text-green-700">Your donor availability was updated.</p>}
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {params.error && (
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Request failed: {params.error}</span>
+          </div>
+        )}
+        {params.request === 'success' && (
+          <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Request sent to the admin successfully.</span>
+          </div>
+        )}
+        {params.profile === 'updated' && (
+          <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Your donor availability was updated.</span>
+          </div>
+        )}
+
         <DonorDashboard
           email={data.user.email ?? 'donor@example.com'}
           profile={{
@@ -74,10 +100,10 @@ w
             previous_donation_count: donorProfile?.previous_donation_count ?? null,
             medical_condition_status: donorProfile?.medical_condition_status ?? null,
             medical_condition_details: donorProfile?.medical_condition_details ?? null,
-          }}             
+          }}
           profileLoadError={profileLoadError?.message ?? null}
         />
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }
