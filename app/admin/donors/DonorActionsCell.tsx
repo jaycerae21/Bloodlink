@@ -9,14 +9,14 @@ import { Button, SubmitButton } from '@/components/ui/Button'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
-import type { EffectiveDonorCardStatus } from '@/lib/donor-cards'
+import type { DonorVerificationStatus } from '@/lib/donor-cards'
 
 type DonorActionsCellProps = {
   donorId: string
   donorName: string
-  verificationStatus: string
+  verificationStatus: DonorVerificationStatus
   donorStatus: string
-  cardStatus: EffectiveDonorCardStatus
+  hasActiveCard: boolean
   hasContact: boolean
   smsOptOut: boolean
   variant?: 'table' | 'card'
@@ -32,7 +32,7 @@ export function DonorActionsCell({
   donorName,
   verificationStatus,
   donorStatus,
-  cardStatus,
+  hasActiveCard,
   hasContact,
   smsOptOut,
   variant = 'table',
@@ -134,17 +134,6 @@ export function DonorActionsCell({
         <input type="hidden" name="donor_id" value={donorId} />
         <Select
           compact
-          label="Verification"
-          defaultValue={verificationStatus}
-          name="verification_status"
-          aria-label={`Verification for ${donorName}`}
-        >
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-        </Select>
-        <Select
-          compact
           label="Donor status"
           defaultValue={donorStatus}
           name="donor_status"
@@ -155,8 +144,11 @@ export function DonorActionsCell({
           <option value="unavailable">Unavailable</option>
           <option value="deferred">Deferred</option>
         </Select>
+        <p className="text-[11px] leading-snug text-muted">
+          To approve or reject verification, review the donor&apos;s uploaded card.
+        </p>
         <SubmitButton size="sm" className="w-full" pendingText="Saving...">
-          Save status
+          Save donor status
         </SubmitButton>
       </form>
     </>
@@ -181,19 +173,19 @@ export function DonorActionsCell({
 
         <Button
           type="button"
-          variant={cardStatus === 'pending' ? 'secondary' : 'outline'}
+          variant={verificationStatus === 'pending' ? 'primary' : 'outline'}
           size="sm"
           leftIcon={<CreditCard />}
           onClick={() => setReviewOpen(true)}
-          aria-label={`Review donor card for ${donorName}`}
+          aria-label={`Review verification card for ${donorName}`}
           title={
-            cardStatus === 'none'
-              ? 'No donor card uploaded yet'
-              : `Review donor card for ${donorName}`
+            hasActiveCard
+              ? `Review donor card for ${donorName}`
+              : 'No donor card uploaded yet'
           }
           className={variant === 'card' ? 'flex-1' : undefined}
         >
-          Card
+          {verificationStatus === 'pending' ? 'Review card' : 'Card'}
         </Button>
 
         <Link
