@@ -25,6 +25,8 @@ export const STATUS_MAP: Record<string, StatusMeta> = {
   rate_limited: { variant: 'urgent', label: 'Rate limited' },
   subscribed: { variant: 'available', label: 'Subscribed' },
   opted_out: { variant: 'rejected', label: 'Opted out' },
+  none: { variant: 'neutral', label: 'Not uploaded' },
+  expired: { variant: 'rejected', label: 'Expired' },
 }
 
 export function getStatusMeta(status: string | null | undefined): StatusMeta {
