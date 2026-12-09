@@ -1,6 +1,6 @@
 'use client'
 
-import { CreditCard, X } from 'lucide-react'
+import { ArrowRight, CreditCard, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { reviewDonorCard } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
@@ -12,7 +12,10 @@ import { Loader } from '@/components/ui/Loader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { DONOR_CARD_REJECTION_PRESETS } from '@/lib/constants'
-import type { DonorCardSummary, EffectiveDonorCardStatus } from '@/lib/donor-cards'
+import type {
+  DonorCardSummary,
+  DonorVerificationResult,
+} from '@/lib/donor-cards'
 
 type ReviewPayload = {
   donor: {
@@ -27,8 +30,10 @@ type ReviewPayload = {
     donor_status: string | null
   }
   card: DonorCardSummary | null
-  effectiveStatus: EffectiveDonorCardStatus
+  verification: DonorVerificationResult
   signedUrl: string | null
+  nextPendingDonorId: string | null
+  pendingQueueCount: number
   error?: string
 }
 
@@ -39,11 +44,20 @@ export function DonorCardReviewDrawer({
   donorId: string
   onClose: () => void
 }) {
+  const [prevPropDonorId, setPrevPropDonorId] = useState(donorId)
+  const [activeDonorId, setActiveDonorId] = useState(donorId)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<ReviewPayload | null>(null)
+  const [cardNumber, setCardNumber] = useState('')
+  const [expiresOn, setExpiresOn] = useState('')
   const [reason, setReason] = useState('')
   const [rejectMode, setRejectMode] = useState(false)
+
+  if (donorId !== prevPropDonorId) {
+    setPrevPropDonorId(donorId)
+    setActiveDonorId(donorId)
+  }
 
   useEffect(() => {
     let active = true
@@ -51,9 +65,10 @@ export function DonorCardReviewDrawer({
     async function loadPreview() {
       setLoading(true)
       setError(null)
+      setRejectMode(false)
       try {
         const res = await fetch(
-          `/admin/donors/card-preview?donorId=${encodeURIComponent(donorId)}`,
+          `/admin/donors/card-preview?donorId=${encodeURIComponent(activeDonorId)}`,
           { cache: 'no-store' },
         )
         const payload = (await res.json().catch(() => null)) as ReviewPayload | null
@@ -64,6 +79,8 @@ export function DonorCardReviewDrawer({
           return
         }
         setData(payload)
+        setCardNumber(payload.card?.card_number ?? '')
+        setExpiresOn(payload.card?.expires_on ?? '')
         setReason(payload.card?.rejection_reason ?? '')
       } catch {
         if (active) setError('Network error while loading donor card.')
@@ -76,7 +93,7 @@ export function DonorCardReviewDrawer({
     return () => {
       active = false
     }
-  }, [donorId])
+  }, [activeDonorId])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -101,7 +118,7 @@ export function DonorCardReviewDrawer({
       >
         <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <SectionLabel>Donor card verification</SectionLabel>
+            <SectionLabel>Donor verification review</SectionLabel>
             <h2 className="mt-1 flex items-center gap-2 truncate text-lg font-bold tracking-tight text-foreground">
               <CreditCard className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="truncate">
@@ -109,14 +126,27 @@ export function DonorCardReviewDrawer({
               </span>
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close card review panel"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {data?.nextPendingDonorId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rightIcon={<ArrowRight />}
+                onClick={() => setActiveDonorId(data.nextPendingDonorId!)}
+              >
+                Next pending
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close card review panel"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
@@ -138,9 +168,12 @@ export function DonorCardReviewDrawer({
                     </p>
                     <p className="text-xs text-muted">{data.donor.email ?? ''}</p>
                   </div>
-                  <Badge variant="rejected">
-                    {data.donor.blood_type ?? 'Unknown'}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="rejected">
+                      {data.donor.blood_type ?? 'Unknown'}
+                    </Badge>
+                    <StatusBadge status={data.verification.status} />
+                  </div>
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
                   <div>
@@ -160,14 +193,16 @@ export function DonorCardReviewDrawer({
 
               {!data.card ? (
                 <AlertBanner variant="info">
-                  This donor has not uploaded a donor card yet.
+                  {data.verification.isGraceActive
+                    ? `This existing donor is approved under the grace window until ${data.verification.effectiveExpiryYmd}, and has not uploaded a donor card yet.`
+                    : 'This donor has not uploaded a donor card yet.'}
                 </AlertBanner>
               ) : (
                 <>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <SectionLabel tone="secondary">Uploaded card</SectionLabel>
-                      <StatusBadge status={data.effectiveStatus} />
+                      <StatusBadge status={data.verification.status} />
                     </div>
 
                     <ImagePreview
@@ -177,9 +212,9 @@ export function DonorCardReviewDrawer({
 
                     <dl className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-background p-3 text-xs">
                       <div>
-                        <dt className="text-muted">Card number</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                          {data.card.card_number || '—'}
+                        <dt className="text-muted">Uploaded</dt>
+                        <dd className="mt-0.5 font-mono text-foreground">
+                          {new Date(data.card.created_at).toLocaleDateString()}
                         </dd>
                       </div>
                       <div>
@@ -189,27 +224,60 @@ export function DonorCardReviewDrawer({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted">Expires</dt>
+                        <dt className="text-muted">Valid until</dt>
                         <dd className="mt-0.5 font-mono text-foreground">
-                          {data.card.expires_on || '—'}
+                          {data.verification.effectiveExpiryYmd || '12 mo on approval'}
                         </dd>
                       </div>
                     </dl>
                   </div>
 
-                  {/* Approve Form */}
+                  {/* Confirm optional card metadata + Approve */}
                   <div className="space-y-4 border-t border-border pt-4">
-                    <form action={reviewDonorCard}>
+                    <form action={reviewDonorCard} className="space-y-4">
                       <input type="hidden" name="donor_id" value={data.donor.id} />
                       <input type="hidden" name="card_id" value={data.card.id} />
                       <input type="hidden" name="decision" value="approved" />
-                      <SubmitButton
-                        className="w-full"
-                        size="md"
-                        pendingText="Approving card..."
-                      >
-                        Approve donor card
-                      </SubmitButton>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Input
+                          name="card_number"
+                          label="Confirmed card number (optional)"
+                          placeholder="e.g. PRC-123456"
+                          value={cardNumber}
+                          onChange={(e) => setCardNumber(e.target.value)}
+                          maxLength={64}
+                        />
+                        <Input
+                          name="expires_on"
+                          type="date"
+                          label="Confirmed expiry (optional)"
+                          value={expiresOn}
+                          onChange={(e) => setExpiresOn(e.target.value)}
+                          hint="Blank grants 12 months from approval."
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <SubmitButton
+                          className="flex-1"
+                          size="md"
+                          pendingText="Approving..."
+                        >
+                          Approve verification
+                        </SubmitButton>
+                        {data.nextPendingDonorId && (
+                          <SubmitButton
+                            variant="secondary"
+                            size="md"
+                            name="next_pending_donor_id"
+                            value={data.nextPendingDonorId}
+                            pendingText="Saving..."
+                          >
+                            Approve &amp; next
+                          </SubmitButton>
+                        )}
+                      </div>
                     </form>
 
                     {!rejectMode ? (
@@ -230,6 +298,8 @@ export function DonorCardReviewDrawer({
                         <input type="hidden" name="donor_id" value={data.donor.id} />
                         <input type="hidden" name="card_id" value={data.card.id} />
                         <input type="hidden" name="decision" value="rejected" />
+                        <input type="hidden" name="card_number" value={cardNumber} />
+                        <input type="hidden" name="expires_on" value={expiresOn} />
 
                         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                           Select or enter rejection reason
@@ -267,6 +337,17 @@ export function DonorCardReviewDrawer({
                           >
                             Confirm reject
                           </SubmitButton>
+                          {data.nextPendingDonorId && (
+                            <SubmitButton
+                              variant="outline"
+                              size="sm"
+                              name="next_pending_donor_id"
+                              value={data.nextPendingDonorId}
+                              pendingText="Rejecting..."
+                            >
+                              Reject &amp; next
+                            </SubmitButton>
+                          )}
                           <Button
                             type="button"
                             variant="outline"
