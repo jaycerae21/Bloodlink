@@ -1,5 +1,18 @@
+import {
+  DONOR_EXPIRY_WARNING_DAYS,
+  DONOR_REVERIFICATION_MONTHS,
+} from '@/lib/constants'
+
 export type DonorCardDbStatus = 'pending' | 'approved' | 'rejected'
 export type EffectiveDonorCardStatus = DonorCardDbStatus | 'none' | 'expired'
+
+export type DonorVerificationStatus =
+  | 'unverified'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'expiring_soon'
 
 export type DonorCardSummary = {
   id: string
@@ -8,10 +21,34 @@ export type DonorCardSummary = {
   card_number: string | null
   issued_date: string | null
   expires_on: string | null
+  verified_until?: string | null
   rejection_reason: string | null
   reviewed_at: string | null
   created_at: string
   updated_at?: string | null
+}
+
+export type DonorProfileVerificationInput = {
+  verification_status?: string | null
+  verification_grace_until?: string | null
+} | null | undefined
+
+export type DonorCardVerificationInput = {
+  status: DonorCardDbStatus
+  expires_on?: string | null
+  verified_until?: string | null
+  rejection_reason?: string | null
+} | null | undefined
+
+export type DonorVerificationResult = {
+  status: DonorVerificationStatus
+  isVerified: boolean
+  hasActiveCard: boolean
+  effectiveExpiryYmd: string | null
+  daysRemaining: number | null
+  isGraceActive: boolean
+  graceUntilIso: string | null
+  rejectionReason: string | null
 }
 
 export type DetectedImageFormat = {
@@ -19,15 +56,35 @@ export type DetectedImageFormat = {
   extension: 'jpg' | 'png' | 'webp'
 }
 
+/**
+ * Default true: only donors with an approved, non-expired verification may submit blood requests.
+ * Set REQUIRE_VERIFIED_DONOR_CARD=false to allow uploaded (pending/approved, non-expired) cards.
+ */
 export function isVerifiedDonorCardRequired(
   envValue: string | undefined = process.env.REQUIRE_VERIFIED_DONOR_CARD,
 ): boolean {
-  return envValue?.trim().toLowerCase() === 'true'
+  if (envValue === undefined) return true
+  const trimmed = envValue.trim().toLowerCase()
+  if (trimmed === '') return true
+  return trimmed !== 'false'
 }
 
-function getManilaTodayYmd(now: Date = new Date()): string {
+export function getManilaTodayYmd(now: Date = new Date()): string {
   const manilaMs = now.getTime() + 8 * 60 * 60 * 1000
   return new Date(manilaMs).toISOString().slice(0, 10)
+}
+
+function diffYmdDays(targetYmd: string, baseYmd: string): number {
+  const targetMs = Date.parse(`${targetYmd}T00:00:00.000Z`)
+  const baseMs = Date.parse(`${baseYmd}T00:00:00.000Z`)
+  return Math.round((targetMs - baseMs) / 86400000)
+}
+
+export function computeDefaultVerifiedUntilYmd(now: Date = new Date()): string {
+  const today = getManilaTodayYmd(now)
+  const [y, m, d] = today.split('-').map((part) => Number.parseInt(part, 10))
+  const target = new Date(Date.UTC(y, m - 1 + DONOR_REVERIFICATION_MONTHS, d))
+  return target.toISOString().slice(0, 10)
 }
 
 export function isDonorCardExpired(
@@ -39,65 +96,249 @@ export function isDonorCardExpired(
 }
 
 export function getEffectiveDonorCardStatus(
-  card: Pick<DonorCardSummary, 'status' | 'expires_on'> | null | undefined,
+  card: Pick<DonorCardSummary, 'status' | 'expires_on' | 'verified_until'> | null | undefined,
   now: Date = new Date(),
 ): EffectiveDonorCardStatus {
   if (!card) return 'none'
-  if (isDonorCardExpired(card.expires_on, now)) return 'expired'
+  const effectiveDate = card.expires_on ?? card.verified_until ?? null
+  if (isDonorCardExpired(effectiveDate, now)) return 'expired'
   return card.status
 }
 
-export function evaluateRequestEligibilityWithCard(
-  card: Pick<DonorCardSummary, 'status' | 'expires_on' | 'rejection_reason'> | null | undefined,
-  requireVerified: boolean = isVerifiedDonorCardRequired(),
+export function isDonorVerifiedStatus(status: DonorVerificationStatus): boolean {
+  return status === 'approved' || status === 'expiring_soon'
+}
+
+/**
+ * Single source of truth for deriving a donor's verification state across dashboard,
+ * server actions, admin tables, SMS outreach, and coverage maps.
+ */
+export function getDonorVerification(
+  profile: DonorProfileVerificationInput,
+  card: DonorCardVerificationInput,
   now: Date = new Date(),
+): DonorVerificationResult {
+  const todayYmd = getManilaTodayYmd(now)
+
+  if (card) {
+    const rawExpiry = card.expires_on ?? card.verified_until ?? null
+    const effectiveExpiryYmd =
+      rawExpiry && /^\d{4}-\d{2}-\d{2}$/.test(rawExpiry) ? rawExpiry : null
+
+    if (card.status === 'rejected') {
+      return {
+        status: 'rejected',
+        isVerified: false,
+        hasActiveCard: true,
+        effectiveExpiryYmd,
+        daysRemaining: effectiveExpiryYmd ? diffYmdDays(effectiveExpiryYmd, todayYmd) : null,
+        isGraceActive: false,
+        graceUntilIso: null,
+        rejectionReason: card.rejection_reason ?? null,
+      }
+    }
+
+    if (card.status === 'pending') {
+      return {
+        status: 'pending',
+        isVerified: false,
+        hasActiveCard: true,
+        effectiveExpiryYmd,
+        daysRemaining: null,
+        isGraceActive: false,
+        graceUntilIso: null,
+        rejectionReason: null,
+      }
+    }
+
+    // Approved card: enforce expires_on / verified_until
+    if (effectiveExpiryYmd) {
+      const daysRemaining = diffYmdDays(effectiveExpiryYmd, todayYmd)
+      if (daysRemaining < 0) {
+        return {
+          status: 'expired',
+          isVerified: false,
+          hasActiveCard: true,
+          effectiveExpiryYmd,
+          daysRemaining,
+          isGraceActive: false,
+          graceUntilIso: null,
+          rejectionReason: null,
+        }
+      }
+
+      if (daysRemaining <= DONOR_EXPIRY_WARNING_DAYS) {
+        return {
+          status: 'expiring_soon',
+          isVerified: true,
+          hasActiveCard: true,
+          effectiveExpiryYmd,
+          daysRemaining,
+          isGraceActive: false,
+          graceUntilIso: null,
+          rejectionReason: null,
+        }
+      }
+
+      return {
+        status: 'approved',
+        isVerified: true,
+        hasActiveCard: true,
+        effectiveExpiryYmd,
+        daysRemaining,
+        isGraceActive: false,
+        graceUntilIso: null,
+        rejectionReason: null,
+      }
+    }
+
+    return {
+      status: 'approved',
+      isVerified: true,
+      hasActiveCard: true,
+      effectiveExpiryYmd: null,
+      daysRemaining: null,
+      isGraceActive: false,
+      graceUntilIso: null,
+      rejectionReason: null,
+    }
+  }
+
+  // No active card on file: check existing-donor grace window.
+  const graceIso = profile?.verification_grace_until ?? null
+  if (profile?.verification_status === 'approved' && graceIso) {
+    const graceMs = Date.parse(graceIso)
+    if (Number.isFinite(graceMs) && graceMs >= now.getTime()) {
+      const daysRemaining = Math.max(0, Math.ceil((graceMs - now.getTime()) / 86400000))
+      return {
+        status: 'approved',
+        isVerified: true,
+        hasActiveCard: false,
+        effectiveExpiryYmd: new Date(graceMs + 8 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        daysRemaining,
+        isGraceActive: true,
+        graceUntilIso: graceIso,
+        rejectionReason: null,
+      }
+    }
+
+    return {
+      status: 'unverified',
+      isVerified: false,
+      hasActiveCard: false,
+      effectiveExpiryYmd: null,
+      daysRemaining: null,
+      isGraceActive: false,
+      graceUntilIso: graceIso,
+      rejectionReason: null,
+    }
+  }
+
+  if (profile?.verification_status === 'rejected') {
+    return {
+      status: 'rejected',
+      isVerified: false,
+      hasActiveCard: false,
+      effectiveExpiryYmd: null,
+      daysRemaining: null,
+      isGraceActive: false,
+      graceUntilIso: null,
+      rejectionReason: null,
+    }
+  }
+
+  return {
+    status: 'unverified',
+    isVerified: false,
+    hasActiveCard: false,
+    effectiveExpiryYmd: null,
+    daysRemaining: null,
+    isGraceActive: false,
+    graceUntilIso: null,
+    rejectionReason: null,
+  }
+}
+
+export function evaluateRequestEligibility(
+  verification: DonorVerificationResult,
+  requireVerified: boolean = isVerifiedDonorCardRequired(),
 ): {
   allowed: boolean
-  effectiveStatus: EffectiveDonorCardStatus
+  status: DonorVerificationStatus
   reason: string | null
 } {
-  const effectiveStatus = getEffectiveDonorCardStatus(card, now)
+  const { status } = verification
 
-  if (effectiveStatus === 'none') {
+  if (status === 'expired') {
     return {
       allowed: false,
-      effectiveStatus,
-      reason: 'Please upload a photo of your blood donor card before submitting a blood request.',
+      status,
+      reason: 'Your donor card expired, please upload a new one.',
     }
   }
 
-  if (effectiveStatus === 'expired') {
+  if (status === 'rejected') {
     return {
       allowed: false,
-      effectiveStatus,
-      reason: 'Your donor card has expired. Please upload a new donor card to submit a request.',
+      status,
+      reason: verification.rejectionReason
+        ? `Your donor card was rejected (${verification.rejectionReason}). Please upload a new card in your Verification section.`
+        : 'Your donor card was rejected. Please upload a new card in your Verification section.',
     }
   }
 
-  if (effectiveStatus === 'rejected') {
+  if (status === 'unverified') {
     return {
       allowed: false,
-      effectiveStatus,
+      status,
       reason:
-        card?.rejection_reason
-          ? `Your donor card was rejected (${card.rejection_reason}). Please upload a clearer card in your Profile tab.`
-          : 'Your donor card was rejected. Please upload a valid donor card in your Profile tab.',
+        'Your account is not verified yet. Upload a donor card in the Verification section to unlock blood requests.',
     }
   }
 
-  if (requireVerified && effectiveStatus !== 'approved') {
+  if (status === 'pending') {
+    if (requireVerified) {
+      return {
+        allowed: false,
+        status,
+        reason:
+          'Verification pending: an administrator is reviewing your donor card before you can submit a blood request.',
+      }
+    }
     return {
-      allowed: false,
-      effectiveStatus,
-      reason:
-        'An administrator must verify your donor card before you can submit a blood request.',
+      allowed: verification.hasActiveCard,
+      status,
+      reason: verification.hasActiveCard
+        ? null
+        : 'Please upload a photo of your blood donor card before submitting a blood request.',
     }
   }
 
   return {
     allowed: true,
-    effectiveStatus,
+    status,
     reason: null,
+  }
+}
+
+/**
+ * Legacy-compatible adapter kept for unit tests and direct card evaluation.
+ */
+export function evaluateRequestEligibilityWithCard(
+  card: Pick<DonorCardSummary, 'status' | 'expires_on' | 'verified_until' | 'rejection_reason'> | null | undefined,
+  requireVerified: boolean = isVerifiedDonorCardRequired(),
+  now: Date = new Date(),
+): {
+  allowed: boolean
+  effectiveStatus: DonorVerificationStatus
+  reason: string | null
+} {
+  const verification = getDonorVerification(null, card, now)
+  const decision = evaluateRequestEligibility(verification, requireVerified)
+  return {
+    allowed: decision.allowed,
+    effectiveStatus: decision.status,
+    reason: decision.reason,
   }
 }
 
