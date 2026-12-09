@@ -1,5 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { CONSENT_POLICY_VERSION } from '@/lib/constants'
+import { getDonorVerification } from '@/lib/donor-cards'
+import { resolvePostLoginDestination, resolveProfileRole } from '@/lib/roles'
 
 function redirectWithCookies(url: URL, sourceResponse: NextResponse) {
   const redirectResponse = NextResponse.redirect(url)
@@ -65,13 +68,35 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isAuthEntryRoute || isAdminLogin) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .maybeSingle()
+    const [{ data: profile }, { data: consentRecord }, { data: activeCard }] =
+      await Promise.all([
+        supabase
+          .from('profiles')
+          .select('role, verification_status, verification_grace_until')
+          .eq('id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('consent_records')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('policy_version', CONSENT_POLICY_VERSION)
+          .maybeSingle(),
+        supabase
+          .from('donor_cards')
+          .select('status, expires_on, verified_until')
+          .eq('donor_id', user.id)
+          .is('superseded_at', null)
+          .maybeSingle(),
+      ])
 
-    const destination = profile?.role === 'admin' ? '/admin' : '/dashboard'
+    const role = resolveProfileRole(profile)
+    const verification = getDonorVerification(profile, activeCard ?? null)
+    const destination = resolvePostLoginDestination({
+      role,
+      hasConsent: Boolean(consentRecord),
+      hasActiveCard: verification.hasActiveCard,
+      isGraceActive: verification.isGraceActive,
+    })
     return redirectWithCookies(new URL(destination, request.url), response)
   }
 
