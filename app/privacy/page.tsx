@@ -7,7 +7,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 
 export default function PrivacyPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-[100dvh] flex-col bg-background text-foreground">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-5 py-4">
           <Link href="/" className="inline-flex items-center">

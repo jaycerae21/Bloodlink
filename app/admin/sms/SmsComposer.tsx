@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { sendDonorSms } from '@/app/auth/actions'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Textarea } from '@/components/ui/Textarea'
 import {
@@ -56,17 +56,15 @@ export default function SmsComposer({
   return (
     <Card className="animate-fade-up" padding="lg">
       <form action={sendDonorSms} className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+        <CardHeader>
           <div>
             <SectionLabel tone="secondary">Twilio dispatch</SectionLabel>
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-foreground">
-              Compose donor message
-            </h2>
+            <CardTitle className="mt-1">Compose donor message</CardTitle>
           </div>
           <Badge variant={selectedIds.length >= SMS_MAX_RECIPIENTS_PER_SEND ? 'urgent' : 'neutral'}>
             {selectedIds.length}/{SMS_MAX_RECIPIENTS_PER_SEND} selected
           </Badge>
-        </div>
+        </CardHeader>
 
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
@@ -80,13 +78,13 @@ export default function SmsComposer({
               return (
                 <label
                   key={donor.id}
-                  className={`flex cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm transition-colors ${
+                  className={`flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm transition-colors ${
                     checked
                       ? 'border-primary bg-primary/[0.04]'
                       : 'border-transparent hover:bg-surface'
                   } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-2.5">
                     <input
                       type="checkbox"
                       name="donor_ids"
@@ -94,9 +92,9 @@ export default function SmsComposer({
                       checked={checked}
                       disabled={disabled}
                       onChange={() => toggleDonor(donor.id)}
-                      className="h-4 w-4 rounded accent-primary"
+                      className="h-4 w-4 shrink-0 rounded accent-primary"
                     />
-                    <span className="font-medium text-foreground">
+                    <span className="truncate font-medium text-foreground">
                       {donor.full_name ?? 'Donor'}
                     </span>
                     {donor.blood_type && (
@@ -124,7 +122,7 @@ export default function SmsComposer({
             rows={5}
             maxLength={SMS_MAX_MESSAGE_LENGTH}
           />
-          <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>Appended automatically:{SMS_OPT_OUT_FOOTER}</span>
             <span className="font-mono">
               {message.length}/{SMS_MAX_MESSAGE_LENGTH}

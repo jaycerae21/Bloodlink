@@ -2,12 +2,13 @@ import { ArrowLeft, MessageSquare, ShieldAlert } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { updateDonorStatus } from '@/app/auth/actions'
-import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 
 export default async function AdminDonorDetailPage({
@@ -42,35 +43,33 @@ export default async function AdminDonorDetailPage({
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <SectionLabel>Single donor record</SectionLabel>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">
-            {donor.full_name ?? 'Unnamed donor'}
-          </h1>
-          <p className="mt-1 text-xs text-muted">{donor.email ?? ''}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/admin/donors" className={buttonStyles({ variant: 'outline', size: 'sm' })}>
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to directory
-          </Link>
-          {donor.contact_number && !donor.sms_opt_out && (
-            <Link
-              href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
-              className={buttonStyles({ variant: 'secondary', size: 'sm' })}
-            >
-              <MessageSquare className="h-4 w-4" aria-hidden="true" />
-              Send SMS
+      <PageHeader
+        eyebrow="Single donor record"
+        title={donor.full_name ?? 'Unnamed donor'}
+        description={donor.email ?? undefined}
+        actions={
+          <>
+            <Link href="/admin/donors" className={buttonStyles({ variant: 'outline', size: 'sm' })}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to directory
             </Link>
-          )}
-        </div>
-      </div>
+            {donor.contact_number && !donor.sms_opt_out && (
+              <Link
+                href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
+                className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+              >
+                <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                Send SMS
+              </Link>
+            )}
+          </>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="space-y-5 lg:col-span-7" padding="lg">
           <SectionLabel tone="secondary">Profile &amp; medical disclosure</SectionLabel>
-          <dl className="grid grid-cols-2 gap-4 text-sm">
+          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-xs text-muted">Blood type</dt>
               <dd className="mt-1 font-mono text-lg font-bold text-primary">
@@ -98,9 +97,7 @@ export default async function AdminDonorDetailPage({
             <div>
               <dt className="text-xs text-muted">SMS preference</dt>
               <dd className="mt-1">
-                <Badge variant={donor.sms_opt_out ? 'rejected' : 'available'}>
-                  {donor.sms_opt_out ? 'Opted out' : 'Subscribed'}
-                </Badge>
+                <StatusBadge status={donor.sms_opt_out ? 'opted_out' : 'subscribed'} />
               </dd>
             </div>
           </dl>
@@ -164,9 +161,7 @@ export default async function AdminDonorDetailPage({
                       <span className="font-mono text-muted">
                         {new Date(log.created_at).toLocaleDateString()}
                       </span>
-                      <Badge variant={log.status === 'sent' ? 'available' : 'neutral'}>
-                        {log.status}
-                      </Badge>
+                      <StatusBadge status={log.status} />
                     </div>
                   </li>
                 ))}

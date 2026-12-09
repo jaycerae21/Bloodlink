@@ -1,31 +1,26 @@
-import { AlertCircle, CheckCircle2, ClipboardList, History } from 'lucide-react'
+import { ClipboardList, History } from 'lucide-react'
 import Link from 'next/link'
 import { updateBloodRequestStatus } from '@/app/auth/actions'
-import { getRequestUrgencyLabel } from '@/app/request-urgency'
-import { Badge, type BadgeVariant } from '@/components/ui/Badge'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { SubmitButton } from '@/components/ui/Button'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
+import { DataTable, DataTableBody, DataTableHead } from '@/components/ui/DataTable'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { SectionLabel } from '@/components/ui/SectionLabel'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { Select } from '@/components/ui/Select'
-import { cn } from '@/lib/cn'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
+import { cn } from '@/lib/cn'
 
 const statusOptions = ['all', 'pending', 'approved', 'rejected', 'fulfilled'] as const
-
-function statusBadgeVariant(status: string): BadgeVariant {
-  if (status === 'approved') return 'approved'
-  if (status === 'rejected') return 'rejected'
-  if (status === 'fulfilled') return 'fulfilled'
-  return 'pending'
-}
 
 export default async function AdminRequestsPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; updated?: string; status?: string }>
 }) {
+  const { supabase } = await requireAdmin()
   const params = await searchParams
   const selectedStatus = statusOptions.includes(
     (params.status ?? 'all') as (typeof statusOptions)[number],
@@ -33,7 +28,6 @@ export default async function AdminRequestsPage({
     ? (params.status ?? 'all')
     : 'all'
 
-  const { supabase } = await requireAdmin()
   const baseQuery = supabase
     .from('blood_requests')
     .select('*')
@@ -53,39 +47,24 @@ export default async function AdminRequestsPage({
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <SectionLabel>Review queue</SectionLabel>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">
-            Blood requests
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Approve, reject, or mark requests as fulfilled. Status updates automatically notify the requester via SMS.
-          </p>
-        </div>
-        <Link
-          href="/admin/requests/history"
-          className={buttonStyles({ variant: 'outline', size: 'sm' })}
-        >
-          <History className="h-4 w-4" aria-hidden="true" />
-          View decisions
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Review queue"
+        title="Blood requests"
+        description="Approve, reject, or mark requests as fulfilled. Status updates automatically notify the requester via SMS."
+        actions={
+          <Link
+            href="/admin/requests/history"
+            className={buttonStyles({ variant: 'outline', size: 'sm' })}
+          >
+            <History className="h-4 w-4" aria-hidden="true" />
+            View decisions
+          </Link>
+        }
+      />
 
-      {params.error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{params.error}</span>
-        </div>
-      )}
+      {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
       {params.updated && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Request status updated.</span>
-        </div>
+        <AlertBanner variant="success">Request status updated.</AlertBanner>
       )}
 
       {/* Filter Pills */}
@@ -102,7 +81,7 @@ export default async function AdminRequestsPage({
               key={tab.value}
               href={href}
               className={cn(
-                'rounded-lg border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors',
+                'inline-flex min-h-[44px] items-center rounded-lg border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors sm:min-h-[36px]',
                 isActive
                   ? 'border-primary bg-primary text-white'
                   : 'border-border bg-surface text-foreground hover:border-border-strong hover:bg-surface-muted',
@@ -115,13 +94,9 @@ export default async function AdminRequestsPage({
       </div>
 
       {error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Could not load requests: {error.message}</span>
-        </div>
+        <AlertBanner variant="error">
+          Could not load requests: {error.message}
+        </AlertBanner>
       ) : !requests?.length ? (
         <EmptyState
           icon={<ClipboardList className="h-5 w-5" aria-hidden="true" />}
@@ -132,50 +107,116 @@ export default async function AdminRequestsPage({
         <>
           {/* Mobile stacked cards */}
           <div className="space-y-3 md:hidden">
-            {requests.map((request) => {
-              const isUrgent = request.urgency !== 'normal'
-              return (
-                <Card key={request.id} padding="sm" className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-foreground">{request.patient_name}</p>
-                      <p className="text-xs text-muted">{request.barangay}</p>
-                    </div>
-                    <Badge variant={statusBadgeVariant(request.status)}>
-                      {request.status}
-                    </Badge>
+            {requests.map((request) => (
+              <Card key={request.id} padding="sm" className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-foreground">
+                      {request.patient_name}
+                    </p>
+                    <p className="truncate text-xs text-muted">{request.barangay}</p>
                   </div>
+                  <StatusBadge status={request.status} />
+                </div>
 
-                  <div className="grid grid-cols-2 gap-2 border-y border-border py-2.5 text-xs">
-                    <div>
-                      <p className="text-muted">Requester</p>
-                      <p className="font-medium text-foreground">{request.requester_name}</p>
-                      <p className="truncate text-muted">{request.requester_email}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted">Blood & Urgency</p>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        <span className="font-mono font-bold text-primary">
-                          {request.blood_type} × {request.units_needed}
-                        </span>
-                        <Badge variant={isUrgent ? 'urgent' : 'neutral'}>
-                          {getRequestUrgencyLabel(request.urgency)}
-                        </Badge>
-                      </div>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-muted">Hospital</p>
-                      <p className="font-medium text-foreground">{request.hospital}</p>
+                <div className="grid grid-cols-2 gap-2 border-y border-border py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="text-muted">Requester</p>
+                    <p className="truncate font-medium text-foreground">
+                      {request.requester_name}
+                    </p>
+                    <p className="truncate text-muted">{request.requester_email}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted">Blood &amp; Urgency</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-bold text-primary">
+                        {request.blood_type} × {request.units_needed}
+                      </span>
+                      <StatusBadge status={request.urgency} />
                     </div>
                   </div>
+                  <div className="col-span-2 min-w-0">
+                    <p className="text-muted">Hospital</p>
+                    <p className="truncate font-medium text-foreground">
+                      {request.hospital}
+                    </p>
+                  </div>
+                </div>
 
-                  <form action={updateBloodRequestStatus} className="flex items-center gap-2">
-                    <input type="hidden" name="request_id" value={request.id} />
-                    <div className="flex-1">
+                <form action={updateBloodRequestStatus} className="flex items-center gap-2">
+                  <input type="hidden" name="request_id" value={request.id} />
+                  <div className="flex-1">
+                    <Select
+                      name="status"
+                      compact
+                      defaultValue={request.status ?? 'pending'}
+                      aria-label={`Status for ${request.patient_name}`}
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="approved">Approved</option>
+                      <option value="rejected">Rejected</option>
+                      <option value="fulfilled">Fulfilled</option>
+                    </Select>
+                  </div>
+                  <SubmitButton size="sm" pendingText="Saving...">
+                    Save
+                  </SubmitButton>
+                </form>
+              </Card>
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <DataTable caption="Blood requests review queue" className="hidden md:block">
+            <DataTableHead>
+              <tr>
+                <th className="px-4 py-3.5">Patient</th>
+                <th className="px-4 py-3.5">Requester</th>
+                <th className="px-4 py-3.5">Blood</th>
+                <th className="px-4 py-3.5">Urgency</th>
+                <th className="px-4 py-3.5">Hospital</th>
+                <th className="px-4 py-3.5">Status</th>
+                <th className="px-4 py-3.5">Review</th>
+              </tr>
+            </DataTableHead>
+            <DataTableBody>
+              {requests.map((request) => (
+                <tr
+                  key={request.id}
+                  className="transition-colors hover:bg-background/60"
+                >
+                  <td className="px-4 py-3.5">
+                    <p className="font-semibold text-foreground">{request.patient_name}</p>
+                    <p className="text-xs text-muted">{request.barangay}</p>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <p className="font-medium text-foreground">{request.requester_name}</p>
+                    <p className="text-xs text-muted">{request.requester_email}</p>
+                  </td>
+                  <td className="px-4 py-3.5 font-mono font-semibold text-primary tabular-nums">
+                    {request.blood_type} × {request.units_needed}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <StatusBadge status={request.urgency} />
+                  </td>
+                  <td className="px-4 py-3.5 text-xs font-medium text-foreground">
+                    {request.hospital}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <StatusBadge status={request.status} />
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <form
+                      action={updateBloodRequestStatus}
+                      className="flex items-center gap-2"
+                    >
+                      <input type="hidden" name="request_id" value={request.id} />
                       <Select
                         name="status"
                         compact
                         defaultValue={request.status ?? 'pending'}
+                        className="w-32"
                         aria-label={`Status for ${request.patient_name}`}
                       >
                         <option value="pending">Pending</option>
@@ -183,97 +224,15 @@ export default async function AdminRequestsPage({
                         <option value="rejected">Rejected</option>
                         <option value="fulfilled">Fulfilled</option>
                       </Select>
-                    </div>
-                    <SubmitButton size="sm" pendingText="Saving...">
-                      Save
-                    </SubmitButton>
-                  </form>
-                </Card>
-              )
-            })}
-          </div>
-
-          {/* Desktop table */}
-          <Card padding="none" className="hidden overflow-hidden md:block">
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-border bg-background text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-                  <tr>
-                    <th className="px-4 py-3.5">Patient</th>
-                    <th className="px-4 py-3.5">Requester</th>
-                    <th className="px-4 py-3.5">Blood</th>
-                    <th className="px-4 py-3.5">Urgency</th>
-                    <th className="px-4 py-3.5">Hospital</th>
-                    <th className="px-4 py-3.5">Status</th>
-                    <th className="px-4 py-3.5">Review</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {requests.map((request) => {
-                    const isUrgent = request.urgency !== 'normal'
-                    return (
-                      <tr
-                        key={request.id}
-                        className="transition-colors hover:bg-background/60"
-                      >
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-foreground">
-                            {request.patient_name}
-                          </p>
-                          <p className="text-xs text-muted">{request.barangay}</p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-medium text-foreground">
-                            {request.requester_name}
-                          </p>
-                          <p className="text-xs text-muted">{request.requester_email}</p>
-                        </td>
-                        <td className="px-4 py-3.5 font-mono font-semibold text-primary tabular-nums">
-                          {request.blood_type} × {request.units_needed}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <Badge variant={isUrgent ? 'urgent' : 'neutral'}>
-                            {getRequestUrgencyLabel(request.urgency)}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs font-medium text-foreground">
-                          {request.hospital}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <Badge variant={statusBadgeVariant(request.status)}>
-                            {request.status}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <form
-                            action={updateBloodRequestStatus}
-                            className="flex items-center gap-2"
-                          >
-                            <input type="hidden" name="request_id" value={request.id} />
-                            <Select
-                              name="status"
-                              compact
-                              defaultValue={request.status ?? 'pending'}
-                              className="w-32"
-                              aria-label={`Status for ${request.patient_name}`}
-                            >
-                              <option value="pending">Pending</option>
-                              <option value="approved">Approved</option>
-                              <option value="rejected">Rejected</option>
-                              <option value="fulfilled">Fulfilled</option>
-                            </Select>
-                            <SubmitButton size="sm" pendingText="Saving...">
-                              Save
-                            </SubmitButton>
-                          </form>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+                      <SubmitButton size="sm" pendingText="Saving...">
+                        Save
+                      </SubmitButton>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </DataTableBody>
+          </DataTable>
         </>
       )}
     </section>

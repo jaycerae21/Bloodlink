@@ -58,20 +58,20 @@ export default async function Home() {
   ]
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-[100dvh] flex-col bg-background text-foreground">
       {/* Slim Header (no public admin link) */}
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <Link href="/" className="inline-flex items-center">
-            <Logo variant="full" size="md" priority />
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-xs">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-8">
+          <Link href="/" className="inline-flex min-h-[44px] items-center">
+            <Logo variant="full" size="sm" priority />
           </Link>
 
-          <nav aria-label="Primary" className="flex items-center gap-2.5">
+          <nav aria-label="Primary" className="flex items-center gap-2">
             <Link href="/login" className={buttonStyles({ variant: 'outline', size: 'sm' })}>
               Log in
             </Link>
             <Link href="/signup" className={buttonStyles({ variant: 'primary', size: 'sm' })}>
-              Sign up as donor
+              Sign up
             </Link>
           </nav>
         </div>
@@ -80,8 +80,8 @@ export default async function Home() {
       <main className="flex-1">
         {/* Emergency Disclaimer Banner */}
         <div className="border-b border-border bg-surface-muted">
-          <div className="mx-auto flex max-w-6xl items-center gap-2.5 px-5 py-2.5 text-xs text-foreground sm:px-8">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <div className="mx-auto flex max-w-6xl items-start gap-2.5 px-4 py-2.5 text-xs text-foreground sm:items-center sm:px-8">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-primary sm:mt-0" aria-hidden="true" />
             <p>
               This platform coordinates donors and requests. It is not an emergency service. In an emergency go to the nearest hospital or call 911.
             </p>
@@ -89,11 +89,11 @@ export default async function Home() {
         </div>
 
         {/* Hero */}
-        <section className="mx-auto max-w-6xl px-5 py-14 sm:px-8 lg:py-20">
-          <div className="grid items-start gap-10 lg:grid-cols-12">
+        <section className="mx-auto max-w-6xl px-4 py-12 sm:px-8 lg:py-20">
+          <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="animate-fade-up lg:col-span-7">
               <SectionLabel>Manolo Fortich, Bukidnon</SectionLabel>
-              <h1 className="mt-4 text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.06]">
+              <h1 className="mt-4 text-[clamp(2rem,4.5vw,3.5rem)] font-bold leading-[1.06] tracking-tight text-foreground">
                 Connect willing donors with people who need blood.
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
@@ -117,10 +117,10 @@ export default async function Home() {
                 <p className="mt-3 font-mono text-4xl font-bold tabular-nums">22</p>
                 <p className="mt-1.5 text-xs text-white/85">Barangays mapped</p>
               </Card>
-              <Card className="border-[#00B4B7] bg-success text-[#062E2F]">
-                <SectionLabel className="text-[#062E2F]/80">Privacy</SectionLabel>
+              <Card className="border-success-border bg-success text-success-ink">
+                <SectionLabel className="text-success-ink/80">Privacy</SectionLabel>
                 <p className="mt-3 text-xl font-bold tracking-tight">RA 10173</p>
-                <p className="mt-1.5 text-xs text-[#062E2F]/85">Explicit donor consent</p>
+                <p className="mt-1.5 text-xs text-success-ink/85">Explicit donor consent</p>
               </Card>
               <Card className="col-span-2">
                 <SectionLabel tone="secondary">Local hospitals</SectionLabel>
@@ -137,7 +137,7 @@ export default async function Home() {
 
         {/* 3-Step How It Works */}
         <section className="border-t border-border bg-surface py-12">
-          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <div className="mx-auto max-w-6xl px-4 sm:px-8">
             <SectionLabel>How it works</SectionLabel>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
               Three steps to coordinate donations
@@ -156,9 +156,9 @@ export default async function Home() {
 
         {/* Eligibility + Where to Donate */}
         <section className="border-t border-border py-12">
-          <div className="mx-auto grid max-w-6xl gap-6 px-5 sm:px-8 lg:grid-cols-12">
+          <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-8 lg:grid-cols-12">
             <Card className="lg:col-span-6">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <SectionLabel>Who can donate</SectionLabel>
                 <Badge variant="pending">To be confirmed by the blood bank</Badge>
               </div>
@@ -210,12 +210,12 @@ export default async function Home() {
                     Community venues
                   </p>
                   <ul className="mt-2 space-y-1.5 text-muted">
-                    <li className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <li className="flex items-start gap-2">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                       <span>Municipal Health Office (MHO) — Sayre Highway, Tankulan</span>
                     </li>
-                    <li className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
+                    <li className="flex items-start gap-2">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
                       <span>Barangay Tankulan Covered Court</span>
                     </li>
                   </ul>
@@ -227,7 +227,7 @@ export default async function Home() {
 
         {/* Privacy + Short FAQ */}
         <section className="border-t border-border bg-surface py-12">
-          <div className="mx-auto grid max-w-6xl gap-6 px-5 sm:px-8 lg:grid-cols-12">
+          <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-8 lg:grid-cols-12">
             <Card className="bg-background lg:col-span-5">
               <div className="flex items-center gap-2 text-primary">
                 <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -239,11 +239,17 @@ export default async function Home() {
               <p className="mt-3 text-sm leading-relaxed text-muted">
                 Donor contact details and optional health disclosures are protected by row-level access controls, explicit versioned consent, SMS opt-out controls, and self-service data export or deletion requests.
               </p>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Link href="/privacy" className="text-xs font-semibold text-secondary hover:underline">
+              <div className="mt-5 flex flex-wrap gap-4">
+                <Link
+                  href="/privacy"
+                  className="inline-flex min-h-[44px] items-center text-xs font-semibold text-secondary hover:underline sm:min-h-0"
+                >
                   Read Privacy Notice
                 </Link>
-                <Link href="/terms" className="text-xs font-semibold text-secondary hover:underline">
+                <Link
+                  href="/terms"
+                  className="inline-flex min-h-[44px] items-center text-xs font-semibold text-secondary hover:underline sm:min-h-0"
+                >
                   Read Terms of Use
                 </Link>
               </div>
@@ -266,8 +272,8 @@ export default async function Home() {
       </main>
 
       {/* Footer (contact placeholder, /privacy, /terms; no public admin link) */}
-      <footer className="border-t border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-5 py-6 sm:flex-row sm:items-center sm:px-8">
+      <footer className="border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-6 sm:flex-row sm:items-center sm:px-8">
           <div className="space-y-1">
             <Logo variant="full" size="sm" />
             <p className="text-xs text-muted">
@@ -275,16 +281,16 @@ export default async function Home() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-secondary">
-            <Link href="/privacy" className="hover:underline">
+            <Link href="/privacy" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
               Privacy
             </Link>
-            <Link href="/terms" className="hover:underline">
+            <Link href="/terms" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
               Terms
             </Link>
-            <Link href="/login" className="hover:underline">
+            <Link href="/login" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
               Log in
             </Link>
-            <Link href="/signup" className="hover:underline">
+            <Link href="/signup" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
               Sign up
             </Link>
           </div>

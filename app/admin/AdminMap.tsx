@@ -1,13 +1,16 @@
 'use client'
 
-import { AlertCircle, MapPin, Users } from 'lucide-react'
+import { MapPin, Users } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
-import { Card } from '@/components/ui/Card'
+import { Card, CardHeader } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { SkeletonMap } from '@/components/ui/Skeleton'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { cn } from '@/lib/cn'
 
 const AdminLeafletMap = dynamic(
@@ -16,7 +19,7 @@ const AdminLeafletMap = dynamic(
     ssr: false,
     loading: () => (
       <SkeletonMap
-        heightClass="h-[420px]"
+        heightClass="h-[280px] sm:h-[360px] lg:h-[420px]"
         label="Loading barangay coverage map..."
       />
     ),
@@ -80,27 +83,22 @@ export default function AdminMap({ donors, error }: { donors: Donor[]; error: st
 
   return (
     <section id="map" className="space-y-6 scroll-mt-6">
-      <div className="flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <SectionLabel>Coverage map</SectionLabel>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">
-            Manolo Fortich donor coverage
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Bubble sizes reflect active donor accounts per barangay. Click any marker or card below to inspect donors.
-          </p>
-        </div>
-        <Badge variant="available">{activeDonors.length} total active donors</Badge>
-      </div>
+      <PageHeader
+        eyebrow="Coverage map"
+        title="Manolo Fortich donor coverage"
+        description="Bubble sizes reflect active donor accounts per barangay. Click any marker or card below to inspect donors."
+        actions={
+          <StatusBadge
+            status="active"
+            label={`${activeDonors.length} total active donors`}
+          />
+        }
+      />
 
       {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Could not load donor profiles: {error}</span>
-        </div>
+        <AlertBanner variant="error">
+          Could not load donor profiles: {error}
+        </AlertBanner>
       )}
 
       {/* Map Bento Card */}
@@ -119,7 +117,7 @@ export default function AdminMap({ donors, error }: { donors: Donor[]; error: st
         className="animate-fade-up scroll-mt-24"
         style={{ animationDelay: '60ms' }}
       >
-        <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader>
           <div>
             <SectionLabel tone="secondary">Selected barangay</SectionLabel>
             <h2 className="mt-1 flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
@@ -130,18 +128,18 @@ export default function AdminMap({ donors, error }: { donors: Donor[]; error: st
           <Badge variant={selectedDonors.length > 0 ? 'available' : 'neutral'}>
             {selectedDonors.length} active donor{selectedDonors.length === 1 ? '' : 's'}
           </Badge>
-        </div>
+        </CardHeader>
 
         <div className="pt-4">
           {selectedDonors.length ? (
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {selectedDonors.map((donor) => (
                 <div
                   key={donor.id}
                   className="rounded-lg border border-border bg-background p-4"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <p className="font-semibold text-foreground">
+                    <p className="truncate font-semibold text-foreground">
                       {donor.full_name ?? 'Donor'}
                     </p>
                     <Badge variant="rejected">{donor.blood_type ?? 'Unknown'}</Badge>
@@ -173,14 +171,14 @@ export default function AdminMap({ donors, error }: { donors: Donor[]; error: st
               type="button"
               onClick={() => selectArea(area.name)}
               className={cn(
-                'rounded-lg border p-3.5 text-left transition-all duration-150 cursor-pointer',
+                'min-h-[44px] rounded-lg border p-3.5 text-left transition-all duration-150 cursor-pointer',
                 isSelected
                   ? 'border-primary bg-primary/[0.04] ring-1 ring-primary'
                   : 'border-border bg-surface hover:border-border-strong',
               )}
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-foreground">{area.name}</p>
+                <p className="truncate text-sm font-semibold text-foreground">{area.name}</p>
                 <Badge variant={area.count > 0 ? 'available' : 'neutral'}>
                   {area.count}
                 </Badge>
