@@ -5,6 +5,6 @@ export const requestUrgencyOptions = [
 
 export function getRequestUrgencyLabel(urgency: string) {
   if (urgency === 'normal') return 'Routine'
-  if (urgency === 'critical') return 'Urgent'
+  if (urgency === 'urgent' || urgency === 'critical') return 'Urgent'
   return urgency
 }
