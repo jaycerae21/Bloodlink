@@ -1,12 +1,13 @@
 'use client'
 
-import { Loader2 } from 'lucide-react'
 import { useFormStatus } from 'react-dom'
 import {
   buttonStyles,
   type ButtonSize,
   type ButtonVariant,
 } from '@/components/ui/button-styles'
+import { Loader, LoadingStatus } from '@/components/ui/Loader'
+import { useDelayedPending } from '@/hooks/useDelayedPending'
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant
@@ -38,7 +39,7 @@ export function Button({
       {...props}
     >
       {loading ? (
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+        <Loader size="xs" />
       ) : leftIcon ? (
         <span
           className="inline-flex shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4"
@@ -75,10 +76,20 @@ export function SubmitButton({
   ...props
 }: SubmitButtonProps) {
   const { pending } = useFormStatus()
+  const showLoader = useDelayedPending(pending, 120, 400)
 
   return (
-    <Button type="submit" loading={pending} disabled={disabled || pending} {...props}>
-      {pending && pendingText ? pendingText : children}
-    </Button>
+    <>
+      <Button
+        type="submit"
+        loading={showLoader}
+        disabled={disabled || pending}
+        aria-busy={pending || undefined}
+        {...props}
+      >
+        {pending && pendingText ? pendingText : children}
+      </Button>
+      <LoadingStatus active={pending} message={pendingText ?? 'Submitting'} />
+    </>
   )
 }
