@@ -9,11 +9,12 @@ export function PrintReportButton() {
       type="button"
       variant="outline"
       size="sm"
+      leftIcon={<Printer />}
       onClick={() => window.print()}
+      aria-label="Print or save report as PDF"
       className="no-print"
     >
-      <Printer className="h-4 w-4" aria-hidden="true" />
-      Print / PDF
+      <span className="max-sm:hidden">Print / PDF</span>
     </Button>
   )
 }
