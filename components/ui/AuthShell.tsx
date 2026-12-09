@@ -10,11 +10,13 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
 import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { cn } from '@/lib/cn'
+import { warmLottieAssets } from '@/lib/preload-loader'
 
 export type AuthMode = 'login' | 'signup'
 
@@ -59,6 +61,10 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       }
     }
   }
+
+  useEffect(() => {
+    warmLottieAssets()
+  }, [])
 
   useEffect(() => {
     const activeEl = isSignup ? signupPaneRef.current : loginPaneRef.current
@@ -332,6 +338,8 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                         Log in
                       </SubmitButton>
                     </div>
+
+                    <FormPendingBanner message="Signing you in..." />
                   </form>
                 </div>
 
@@ -422,6 +430,8 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                         Sign up as a donor
                       </SubmitButton>
                     </div>
+
+                    <FormPendingBanner message="Creating your account..." />
                   </form>
                 </div>
               </div>
