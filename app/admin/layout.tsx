@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth'
 const adminNavItems: SidebarNavItem[] = [
   { id: 'admin-overview', href: '/admin', label: 'Overview', icon: 'overview', exact: true },
   { id: 'admin-requests', href: '/admin/requests', label: 'Blood requests', icon: 'requests', exact: true },
-  { id: 'admin-history', href: '/admin/requests/history', label: 'Request history', icon: 'history' },
+  { id: 'admin-reports', href: '/admin/reports', label: 'Reports', icon: 'reports' },
   { id: 'admin-donors', href: '/admin/donors', label: 'Signed-up donors', icon: 'donors' },
   { id: 'admin-sms', href: '/admin/sms', label: 'Send SMS', icon: 'sms' },
   { id: 'admin-map', href: '/admin/map', label: 'Map', icon: 'map' },

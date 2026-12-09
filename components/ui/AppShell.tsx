@@ -45,7 +45,10 @@ export function AppShell({
       />
 
       {/* Mobile Compact Sticky Top Bar (< md) */}
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-xs md:hidden">
+      <header
+        data-shell-topbar="true"
+        className="sticky top-0 z-30 border-b border-border bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-xs md:hidden"
+      >
         <div className="flex h-14 items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link href={homeHref} className="inline-flex shrink-0 items-center">
@@ -76,7 +79,7 @@ export function AppShell({
       </header>
 
       {/* Main Content Area — offset by collapsed rail width on md+ so sidebar expansion overlays */}
-      <div className="min-w-0 md:pl-[var(--rail-collapsed)]">
+      <div className="min-w-0 md:pl-[var(--rail-collapsed)] print:pl-0">
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>

@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  BarChart3,
   CalendarClock,
   ClipboardList,
   History,
@@ -34,6 +35,7 @@ export type SidebarIconName =
   | 'overview'
   | 'requests'
   | 'history'
+  | 'reports'
   | 'donors'
   | 'sms'
   | 'map'
@@ -74,6 +76,7 @@ const iconMap: Record<SidebarIconName, React.ComponentType<{ className?: string 
   overview: LayoutGrid,
   requests: ClipboardList,
   history: History,
+  reports: BarChart3,
   donors: Users,
   sms: MessageSquare,
   map: Map,
