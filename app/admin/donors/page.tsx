@@ -1,85 +1,279 @@
+import { AlertCircle, CheckCircle2, MessageSquare, Users } from 'lucide-react'
+import Link from 'next/link'
 import { updateDonorStatus } from '@/app/auth/actions'
+import { Badge, type BadgeVariant } from '@/components/ui/Badge'
+import { SubmitButton } from '@/components/ui/Button'
+import { buttonStyles } from '@/components/ui/button-styles'
+import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { SectionLabel } from '@/components/ui/SectionLabel'
+import { Select } from '@/components/ui/Select'
 import { createClient } from '@/utils/supabase/server'
 
-export default async function AdminDonorsPage({ searchParams }: { searchParams: Promise<{ error?: string; updated?: string }> }) {
+function verificationVariant(status: string): BadgeVariant {
+  if (status === 'approved') return 'approved'
+  if (status === 'rejected') return 'rejected'
+  return 'pending'
+}
+
+function donorStatusVariant(status: string): BadgeVariant {
+  if (status === 'active') return 'available'
+  if (status === 'deferred') return 'rejected'
+  return 'neutral'
+}
+
+export default async function AdminDonorsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; updated?: string }>
+}) {
   const params = await searchParams
   const supabase = await createClient()
   const { data: donors, error } = await supabase
     .from('profiles')
-    .select('id, full_name, email, contact_number, blood_type, availability, barangay, role, verification_status, donor_status')
+    .select(
+      'id, full_name, email, contact_number, blood_type, availability, barangay, role, verification_status, donor_status',
+    )
     .eq('role', 'donor')
     .order('created_at', { ascending: false })
 
   return (
-    <section>
-      <p className="text-sm font-semibold uppercase tracking-[0.2em] text-red-600">Directory</p>
-      <h2 className="mt-1 text-2xl font-bold">Signed-up donors</h2>
-      {params.error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{params.error}</p>}
-      {params.updated && <p className="mt-5 rounded-xl bg-green-50 p-4 text-sm text-green-700">Donor status updated.</p>}
-      {error ? <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">Could not load donors: {error.message}</p> : !donors?.length ? <p className="mt-5 rounded-xl bg-white p-6 text-sm text-gray-500 shadow-sm">No signed-up donors yet.</p> : (
-        <div className="mt-5 overflow-x-auto rounded-xl bg-white p-4 shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="p-3">Name</th>
-                <th className="p-3">Blood type</th>
-                <th className="p-3">Availability</th>
-                <th className="p-3">Barangay</th>
-                <th className="p-3">Contact</th>
-                <th className="p-3">Send SMS</th>
-                <th className="p-3">Verification & status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {donors.map((donor) => {
-                const verificationStatus = donor.verification_status ?? 'pending'
-                const donorStatus = donor.donor_status ?? 'active'
-
-                return (
-                  <tr key={donor.id} className="border-b last:border-0">
-                    <td className="p-3">
-                      <p className="font-medium">{donor.full_name ?? 'Unknown donor'}</p>
-                      <p className="text-xs text-gray-500">{donor.email ?? ''}</p>
-                    </td>
-                    <td className="p-3">{donor.blood_type ?? 'Unknown'}</td>
-                    <td className="p-3">{donor.availability ?? 'Not set'}</td>
-                    <td className="p-3">{donor.barangay ?? '—'}</td>
-                    <td className="p-3">{donor.contact_number ?? '—'}</td>
-                    <td className="p-3">
-                      {donor.contact_number?.trim() ? (
-                        <a
-                          href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
-                          className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700"
-                        >
-                          Send SMS
-                        </a>
-                      ) : (
-                        <span className="text-xs text-gray-500">No number</span>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      <form action={updateDonorStatus} className="space-y-2">
-                        <input type="hidden" name="donor_id" value={donor.id} />
-                        <select defaultValue={verificationStatus} name="verification_status" className="w-full rounded border px-2 py-1 text-xs">
-                          <option value="pending">Pending</option>
-                          <option value="approved">Approved</option>
-                          <option value="rejected">Rejected</option>
-                        </select>
-                        <select defaultValue={donorStatus} name="donor_status" className="w-full rounded border px-2 py-1 text-xs">
-                          <option value="active">Active</option>
-                          <option value="inactive">Inactive</option>
-                          <option value="unavailable">Unavailable</option>
-                          <option value="deferred">Deferred</option>
-                        </select>
-                        <button type="submit" className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white">Save</button>
-                      </form>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+    <section className="space-y-6">
+      <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <SectionLabel>Directory</SectionLabel>
+          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">
+            Signed-up donors
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Verify donor eligibility, manage availability status, and send direct SMS notifications.
+          </p>
         </div>
+        <Badge variant="neutral">{donors?.length ?? 0} total donors</Badge>
+      </div>
+
+      {params.error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{params.error}</span>
+        </div>
+      )}
+      {params.updated && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Donor status updated.</span>
+        </div>
+      )}
+
+      {error ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Could not load donors: {error.message}</span>
+        </div>
+      ) : !donors?.length ? (
+        <EmptyState
+          icon={<Users className="h-5 w-5" aria-hidden="true" />}
+          title="No signed-up donors yet"
+          description="Registered donors who complete onboarding will appear in this directory."
+        />
+      ) : (
+        <>
+          {/* Mobile stacked cards */}
+          <div className="space-y-3 md:hidden">
+            {donors.map((donor) => {
+              const verificationStatus = donor.verification_status ?? 'pending'
+              const donorStatus = donor.donor_status ?? 'active'
+
+              return (
+                <Card key={donor.id} padding="sm" className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-foreground">
+                        {donor.full_name ?? 'Unknown donor'}
+                      </p>
+                      <p className="text-xs text-muted">{donor.email ?? ''}</p>
+                    </div>
+                    <Badge variant="rejected">{donor.blood_type ?? 'Unknown'}</Badge>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 border-y border-border py-2.5 text-xs">
+                    <div>
+                      <p className="text-muted">Barangay</p>
+                      <p className="font-medium text-foreground">{donor.barangay ?? '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted">Availability</p>
+                      <p className="font-medium text-foreground">
+                        {donor.availability ?? 'Not set'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted">Contact</p>
+                      <p className="font-mono font-medium text-foreground">
+                        {donor.contact_number ?? '—'}
+                      </p>
+                    </div>
+                    <div className="flex items-end justify-end">
+                      {donor.contact_number?.trim() ? (
+                        <Link
+                          href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
+                          className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                          Send SMS
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-muted">No number</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <form action={updateDonorStatus} className="space-y-2">
+                    <input type="hidden" name="donor_id" value={donor.id} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <Select
+                        compact
+                        defaultValue={verificationStatus}
+                        name="verification_status"
+                        aria-label={`Verification for ${donor.full_name ?? 'donor'}`}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                      </Select>
+                      <Select
+                        compact
+                        defaultValue={donorStatus}
+                        name="donor_status"
+                        aria-label={`Status for ${donor.full_name ?? 'donor'}`}
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="unavailable">Unavailable</option>
+                        <option value="deferred">Deferred</option>
+                      </Select>
+                    </div>
+                    <SubmitButton size="sm" className="w-full" pendingText="Saving...">
+                      Save
+                    </SubmitButton>
+                  </form>
+                </Card>
+              )
+            })}
+          </div>
+
+          {/* Desktop table */}
+          <Card padding="none" className="hidden overflow-hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="border-b border-border bg-background text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  <tr>
+                    <th className="px-4 py-3.5">Name</th>
+                    <th className="px-4 py-3.5">Blood type</th>
+                    <th className="px-4 py-3.5">Availability</th>
+                    <th className="px-4 py-3.5">Barangay</th>
+                    <th className="px-4 py-3.5">Contact</th>
+                    <th className="px-4 py-3.5">Status</th>
+                    <th className="px-4 py-3.5">Send SMS</th>
+                    <th className="px-4 py-3.5">Verification & status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {donors.map((donor) => {
+                    const verificationStatus = donor.verification_status ?? 'pending'
+                    const donorStatus = donor.donor_status ?? 'active'
+
+                    return (
+                      <tr key={donor.id} className="transition-colors hover:bg-background/60">
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold text-foreground">
+                            {donor.full_name ?? 'Unknown donor'}
+                          </p>
+                          <p className="text-xs text-muted">{donor.email ?? ''}</p>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono font-bold text-primary">
+                          {donor.blood_type ?? 'Unknown'}
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-foreground">
+                          {donor.availability ?? 'Not set'}
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-foreground">
+                          {donor.barangay ?? '—'}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-xs text-foreground">
+                          {donor.contact_number ?? '—'}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-col items-start gap-1">
+                            <Badge variant={verificationVariant(verificationStatus)}>
+                              {verificationStatus}
+                            </Badge>
+                            <Badge variant={donorStatusVariant(donorStatus)}>
+                              {donorStatus}
+                            </Badge>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {donor.contact_number?.trim() ? (
+                            <Link
+                              href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
+                              className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                            >
+                              Send SMS
+                            </Link>
+                          ) : (
+                            <span className="text-xs text-muted">No number</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <form action={updateDonorStatus} className="space-y-1.5">
+                            <input type="hidden" name="donor_id" value={donor.id} />
+                            <Select
+                              compact
+                              defaultValue={verificationStatus}
+                              name="verification_status"
+                              className="w-32"
+                              aria-label={`Verification for ${donor.full_name ?? 'donor'}`}
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="approved">Approved</option>
+                              <option value="rejected">Rejected</option>
+                            </Select>
+                            <Select
+                              compact
+                              defaultValue={donorStatus}
+                              name="donor_status"
+                              className="w-32"
+                              aria-label={`Status for ${donor.full_name ?? 'donor'}`}
+                            >
+                              <option value="active">Active</option>
+                              <option value="inactive">Inactive</option>
+                              <option value="unavailable">Unavailable</option>
+                              <option value="deferred">Deferred</option>
+                            </Select>
+                            <SubmitButton
+                              size="sm"
+                              className="w-32"
+                              pendingText="Saving..."
+                            >
+                              Save
+                            </SubmitButton>
+                          </form>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
       )}
     </section>
   )
