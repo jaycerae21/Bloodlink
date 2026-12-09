@@ -6,12 +6,14 @@ import { cn } from '@/lib/cn'
 
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
   label?: string
+  labelAction?: React.ReactNode
   hint?: string
   error?: string
 }
 
 export function Input({
   label,
+  labelAction,
   hint,
   error,
   type = 'text',
@@ -26,14 +28,21 @@ export function Input({
   const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type
 
   return (
-    <div className="space-y-1.5">
-      {label && (
-        <label
-          htmlFor={inputId}
-          className="block text-xs font-semibold uppercase tracking-[0.12em] text-muted"
-        >
-          {label}
-        </label>
+    <div className="space-y-1.5 text-left">
+      {(label || labelAction) && (
+        <div className="flex items-center justify-between gap-2">
+          {label ? (
+            <label
+              htmlFor={inputId}
+              className="block text-xs font-semibold uppercase tracking-[0.12em] text-muted"
+            >
+              {label}
+            </label>
+          ) : (
+            <span />
+          )}
+          {labelAction}
+        </div>
       )}
       <div className="relative">
         <input
@@ -41,9 +50,11 @@ export function Input({
           type={resolvedType}
           aria-invalid={error ? 'true' : undefined}
           className={cn(
-            'min-h-[44px] w-full rounded-lg border bg-surface px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted read-only:bg-surface-muted read-only:text-muted sm:text-sm',
-            error ? 'border-critical focus:border-critical focus:ring-critical/15' : 'border-border-strong',
-            isPassword && 'pr-11',
+            'min-h-[46px] w-full rounded-lg border bg-surface px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-subtle transition-[border-color,box-shadow,background-color] duration-150 focus:border-secondary focus:outline-none focus:ring-2 focus:ring-secondary/30 disabled:cursor-not-allowed disabled:bg-surface-muted read-only:bg-surface-muted read-only:text-muted',
+            error
+              ? 'border-primary focus:border-primary focus:ring-primary/25'
+              : 'border-border-strong',
+            isPassword && 'pr-12',
             className,
           )}
           {...props}
@@ -53,7 +64,7 @@ export function Input({
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center px-3 text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-secondary"
+            className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-lg px-3 text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-secondary cursor-pointer"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -63,8 +74,12 @@ export function Input({
           </button>
         )}
       </div>
-      {hint && !error && <p className="text-xs text-muted">{hint}</p>}
-      {error && <p className="text-xs font-medium text-critical">{error}</p>}
+      {hint && !error && <p className="text-xs leading-relaxed text-muted">{hint}</p>}
+      {error && (
+        <p role="alert" className="text-xs font-medium text-primary">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

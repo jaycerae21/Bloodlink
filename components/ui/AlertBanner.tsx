@@ -8,10 +8,10 @@ type AlertBannerProps = {
 }
 
 const variantClasses: Record<NonNullable<AlertBannerProps['variant']>, string> = {
-  error: 'border-critical/30 bg-critical/5 text-critical',
+  error: 'border-primary/35 bg-primary/[0.07] text-primary font-medium',
   success: 'border-success-border bg-success/20 text-success-ink font-medium',
   warning: 'border-pending-border bg-pending-bg text-pending-ink',
-  info: 'border-secondary/30 bg-secondary/10 text-foreground',
+  info: 'border-secondary/35 bg-secondary/10 text-foreground',
 }
 
 export function AlertBanner({

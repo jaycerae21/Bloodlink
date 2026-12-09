@@ -10,7 +10,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg'
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-primary text-white border border-primary hover:bg-primary-hover hover:border-primary-hover',
+    'bg-primary text-white border border-primary hover:bg-accent hover:border-accent',
   secondary:
     'bg-secondary text-white border border-secondary hover:bg-secondary-hover hover:border-secondary-hover',
   outline:
@@ -23,8 +23,8 @@ const variantStyles: Record<ButtonVariant, string> = {
 
 const sizeStyles: Record<ButtonSize, string> = {
   sm: 'min-h-[44px] sm:min-h-[36px] px-3 text-xs',
-  md: 'min-h-[44px] px-4 text-sm',
-  lg: 'min-h-[48px] px-5 text-sm',
+  md: 'min-h-[46px] px-4 text-sm',
+  lg: 'min-h-[48px] px-5 text-base font-semibold',
 }
 
 export function buttonStyles({

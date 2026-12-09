@@ -26,11 +26,12 @@ export function Button({
   return (
     <button
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={buttonStyles({ variant, size, className })}
       {...props}
     >
-      {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-      {children}
+      {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}
+      <span className="leading-5">{children}</span>
     </button>
   )
 }

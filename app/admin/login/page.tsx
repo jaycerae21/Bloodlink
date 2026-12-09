@@ -1,4 +1,5 @@
 import { Shield } from 'lucide-react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { adminLogin } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
@@ -18,53 +19,78 @@ export default async function AdminLoginPage({
 
   return (
     <main className="min-h-[100dvh] bg-background text-foreground">
-      <div className="grid min-h-[100dvh] lg:grid-cols-12">
-        {/* Left brand bar */}
-        <aside className="hidden flex-col justify-between bg-primary p-10 text-white lg:col-span-5 lg:flex xl:p-12">
-          <Link href="/" className="inline-flex min-h-[44px] items-center">
-            <Logo variant="white" size="md" priority />
-          </Link>
+      <div className="grid min-h-[100dvh] w-full lg:grid-cols-2">
+        {/* Left brand panel matching donor AuthShell proportions */}
+        <aside className="relative hidden min-h-[100dvh] flex-col justify-between overflow-hidden bg-primary p-10 text-white lg:flex lg:border-r lg:border-border/20 xl:p-14">
+          <Image
+            src="/auth-grid-bg.png"
+            alt=""
+            fill
+            priority
+            sizes="50vw"
+            aria-hidden="true"
+            className="pointer-events-none select-none object-cover object-right-bottom"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/70 via-55% to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#6E1212]/95 via-[#8B1A1A]/75 to-transparent"
+          />
 
-          <div className="max-w-sm space-y-4">
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center rounded-md focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <Logo variant="white" size="md" priority />
+            </Link>
+            <span className="rounded-md border border-white/30 bg-primary/80 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-xs">
+              Operations
+            </span>
+          </div>
+
+          <div className="relative z-10 my-auto max-w-[280px] space-y-4 py-8 text-left xl:max-w-[320px]">
             <SectionLabel tone="white">Operations console</SectionLabel>
-            <h1 className="text-[clamp(2rem,3vw,2.5rem)] font-bold tracking-tight text-white">
+            <h1 className="text-[clamp(1.65rem,2.4vw,2.25rem)] font-bold leading-[1.1] tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]">
               BloodLink Admin Desk
             </h1>
-            <p className="text-sm leading-relaxed text-white/85">
+            <p className="text-sm leading-relaxed text-white/95 xl:text-base">
               Review incoming patient blood requests, verify registered donors, inspect barangay coverage, and dispatch SMS notifications.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 border-t border-white/20 pt-5 text-xs text-white/80">
-            <Shield className="h-4 w-4" aria-hidden="true" />
+          <div className="relative z-10 flex items-center gap-2 border-t border-white/25 pt-5 text-xs text-white/95">
+            <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
             Restricted to authorized administrator accounts
           </div>
         </aside>
 
-        {/* Form column */}
-        <section className="flex min-h-[100dvh] flex-col justify-between overflow-y-auto px-4 py-6 sm:px-10 sm:py-8 lg:col-span-7 lg:px-16 lg:py-10">
-          <div className="mx-auto flex w-full max-w-md items-center justify-between gap-4">
-            <Link href="/" className="inline-flex min-h-[44px] items-center">
-              <Logo variant="full" size="sm" priority />
-            </Link>
-            <Badge variant="secondary">Admin access</Badge>
-          </div>
+        {/* Form half */}
+        <section className="flex min-h-[100dvh] flex-col items-center bg-background px-2 py-4 sm:px-8 sm:py-10 lg:p-10 xl:p-14">
+          <div className="my-auto w-full max-w-[432px]">
+            <Card className="animate-fade-up p-5 text-left sm:p-8 lg:p-9" padding="none">
+              <div className="flex items-center justify-between gap-3">
+                <Link
+                  href="/"
+                  className="inline-flex min-h-[44px] items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+                >
+                  <Logo variant="full" size="md" priority />
+                </Link>
+                <Badge variant="secondary">Admin access</Badge>
+              </div>
 
-          <div className="mx-auto my-auto w-full max-w-md py-8">
-            <Card className="animate-fade-up" padding="lg">
-              <SectionLabel>Administrator authentication</SectionLabel>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-                Admin login
-              </h2>
-              <p className="mt-1.5 text-sm text-muted">
-                Sign in with an account whose role is set to admin.
-              </p>
-
-              {params.error && (
-                <AlertBanner variant="error" className="mt-5">
-                  {params.error}
-                </AlertBanner>
-              )}
+              <div className="mt-6 space-y-1.5 text-left">
+                <SectionLabel>Administrator authentication</SectionLabel>
+                <h2 className="text-2xl font-bold leading-tight tracking-tight text-foreground">
+                  Admin login
+                </h2>
+                <p className="text-sm leading-relaxed text-muted">
+                  Sign in with an account whose role is set to admin.
+                </p>
+              </div>
 
               <form action={adminLogin} className="mt-6 space-y-4">
                 <Input
@@ -84,30 +110,37 @@ export default async function AdminLoginPage({
                   autoComplete="current-password"
                   required
                 />
-                <SubmitButton
-                  className="w-full"
-                  size="lg"
-                  pendingText="Verifying admin..."
-                >
-                  Admin login
-                </SubmitButton>
-              </form>
-            </Card>
-          </div>
 
-          <div className="mx-auto flex w-full max-w-md items-center justify-between border-t border-border pt-4 text-xs text-muted">
-            <Link
-              href="/"
-              className="inline-flex min-h-[44px] items-center font-medium text-secondary hover:underline sm:min-h-0"
-            >
-              Back to home
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex min-h-[44px] items-center font-medium text-secondary hover:underline sm:min-h-0"
-            >
-              Donor login
-            </Link>
+                {params.error && (
+                  <AlertBanner variant="error">{params.error}</AlertBanner>
+                )}
+
+                <div className="pt-1">
+                  <SubmitButton
+                    className="w-full"
+                    size="lg"
+                    pendingText="Verifying admin..."
+                  >
+                    Admin login
+                  </SubmitButton>
+                </div>
+              </form>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-muted">
+                <Link
+                  href="/"
+                  className="inline-flex min-h-[44px] items-center rounded-xs font-medium text-secondary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-secondary sm:min-h-0"
+                >
+                  Back to home
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-[44px] items-center rounded-xs font-semibold text-secondary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-secondary sm:min-h-0"
+                >
+                  Donor login
+                </Link>
+              </div>
+            </Card>
           </div>
         </section>
       </div>
