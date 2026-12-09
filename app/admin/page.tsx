@@ -11,10 +11,10 @@ import { Badge } from '@/components/ui/Badge'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
 import { SectionLabel } from '@/components/ui/SectionLabel'
-import { createClient } from '@/utils/supabase/server'
+import { requireAdmin } from '@/lib/auth'
 
 export default async function AdminPage() {
-  const supabase = await createClient()
+  const { supabase } = await requireAdmin()
   const [{ data: requests }, { data: donors }] = await Promise.all([
     supabase.from('blood_requests').select('status, urgency, blood_type, units_needed'),
     supabase.from('profiles').select('id, verification_status, donor_status').eq('role', 'donor'),
@@ -111,7 +111,7 @@ export default async function AdminPage() {
           </Card>
         ))}
 
-        {/* Recent Requests Summary Card (2x1 Bento) */}
+        {/* Recent Requests Summary Card */}
         <Card
           className="animate-fade-up sm:col-span-2 lg:col-span-6"
           style={{ animationDelay: '230ms' }}

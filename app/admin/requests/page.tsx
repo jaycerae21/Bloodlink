@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { cn } from '@/lib/cn'
-import { createClient } from '@/utils/supabase/server'
+import { requireAdmin } from '@/lib/auth'
 
 const statusOptions = ['all', 'pending', 'approved', 'rejected', 'fulfilled'] as const
 
@@ -33,7 +33,7 @@ export default async function AdminRequestsPage({
     ? (params.status ?? 'all')
     : 'all'
 
-  const supabase = await createClient()
+  const { supabase } = await requireAdmin()
   const baseQuery = supabase
     .from('blood_requests')
     .select('*')

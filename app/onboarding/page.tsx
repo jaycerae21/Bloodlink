@@ -1,5 +1,6 @@
 import { AlertCircle, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { completeOnboarding } from '@/app/auth/actions'
 import { barangays } from '@/app/barangays'
 import { Badge } from '@/components/ui/Badge'
@@ -10,13 +11,29 @@ import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
+import { requireUser } from '@/lib/auth'
+import { isAdminProfile } from '@/lib/roles'
 
 export default async function OnboardingPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>
 }) {
+  const { user, profile } = await requireUser()
+
+  if (isAdminProfile(profile)) {
+    redirect('/admin')
+  }
+
   const params = await searchParams
+  const defaultFullName =
+    profile?.full_name ?? (user.user_metadata?.full_name as string | undefined) ?? ''
+  const defaultContact =
+    profile?.contact_number ??
+    (user.user_metadata?.contact_number as string | undefined) ??
+    ''
+  const defaultBarangay =
+    profile?.barangay ?? (user.user_metadata?.barangay as string | undefined) ?? ''
 
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6 lg:py-12">
@@ -52,6 +69,7 @@ export default async function OnboardingPage({
               <Input
                 name="full_name"
                 label="Full name"
+                defaultValue={defaultFullName}
                 placeholder="Juan Dela Cruz"
                 required
               />
@@ -59,13 +77,14 @@ export default async function OnboardingPage({
                 name="contact_number"
                 type="tel"
                 label="Contact number"
+                defaultValue={defaultContact}
                 placeholder="09XXXXXXXXX"
                 required
               />
               <Select
                 name="barangay"
                 label="Barangay"
-                defaultValue=""
+                defaultValue={defaultBarangay}
                 required
               >
                 <option value="" disabled>
@@ -80,7 +99,7 @@ export default async function OnboardingPage({
               <Select
                 name="blood_type"
                 label="Blood type (if known)"
-                defaultValue="Unknown"
+                defaultValue={profile?.blood_type ?? 'Unknown'}
                 hint="If you are unsure, choose “I don't know / not sure.” Blood type should be confirmed by medical staff."
               >
                 <option value="Unknown">I don&apos;t know / not sure</option>
@@ -93,7 +112,11 @@ export default async function OnboardingPage({
             <Select
               name="availability"
               label="Availability"
-              defaultValue="Weekends"
+              defaultValue={
+                profile?.availability && profile.availability !== 'Not set'
+                  ? profile.availability
+                  : 'Weekends'
+              }
             >
               <option>Weekends</option>
               <option>Weekdays</option>
@@ -112,7 +135,7 @@ export default async function OnboardingPage({
                   type="number"
                   min={0}
                   step={1}
-                  defaultValue="0"
+                  defaultValue={String(profile?.previous_donation_count ?? 0)}
                   label="How many times have you donated blood?"
                   required
                 />

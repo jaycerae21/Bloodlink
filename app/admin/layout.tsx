@@ -1,24 +1,19 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { AdminNav } from '@/app/admin/AdminNav'
 import { logout } from '@/app/auth/actions'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
-import { createClient } from '@/utils/supabase/server'
+import { requireAdmin } from '@/lib/auth'
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
-  const { data, error } = await supabase.auth.getUser()
-
-  if (error || !data.user || data.user.user_metadata?.role !== 'admin') {
-    redirect('/login')
-  }
+  // Layout performs role check; /admin/mfa handles AAL2 step-up via its own guard.
+  const { user } = await requireAdmin({ skipMfaCheck: true })
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -39,7 +34,7 @@ export default async function AdminLayout({
           <div className="space-y-3 border-t border-border pt-4">
             <div className="space-y-1">
               <Badge variant="secondary">Administrator</Badge>
-              <p className="truncate text-xs text-muted">{data.user.email}</p>
+              <p className="truncate text-xs text-muted">{user.email}</p>
             </div>
             <form action={logout}>
               <SubmitButton
@@ -73,7 +68,7 @@ export default async function AdminLayout({
 
               <div className="flex items-center gap-3">
                 <Badge variant="neutral" className="hidden sm:inline-flex">
-                  {data.user.email}
+                  {user.email}
                 </Badge>
                 <form action={logout} className="lg:hidden">
                   <SubmitButton size="sm" pendingText="Logging out...">

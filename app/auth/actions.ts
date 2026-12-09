@@ -1,131 +1,289 @@
 'use server'
 
-import { createClient } from '@/utils/supabase/server'
-import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { hospitals } from '@/app/hospitals'
-import { requestUrgencyOptions } from '@/app/request-urgency'
+import { redirect } from 'next/navigation'
+import { requireAdmin, requireConsentedDonor, requireUser } from '@/lib/auth'
+import {
+  CONSENT_POLICY_VERSION,
+  MAX_DAILY_REQUESTS,
+  MAX_OPEN_PENDING_REQUESTS,
+  SMS_ADMIN_RATE_LIMIT_PER_HOUR,
+  SMS_OPT_OUT_FOOTER,
+} from '@/lib/constants'
+import { normalizeSmsPhoneNumber } from '@/lib/phone'
+import {
+  isAdminMfaRequired,
+  isAdminProfile,
+  needsAdminMfaChallenge,
+} from '@/lib/roles'
+import { isTwilioConfigured, sendTwilioSms } from '@/lib/twilio'
+import {
+  availabilitySchema,
+  bloodRequestSchema,
+  dataRequestSchema,
+  donorStatusSchema,
+  loginSchema,
+  onboardingSchema,
+  requestStatusSchema,
+  sendSmsSchema,
+  signupSchema,
+  smsOptOutSchema,
+} from '@/lib/validation'
+import { createClient } from '@/utils/supabase/server'
+
+function firstZodError(issues: { message: string }[], fallback: string): string {
+  return issues[0]?.message ?? fallback
+}
+
+function redirectToSms(donorId: string, key: 'error' | 'sent', value: string): never {
+  const params = new URLSearchParams()
+  if (donorId) params.set('donor', donorId)
+  params.set(key, value)
+  redirect(`/admin/sms?${params.toString()}`)
+}
 
 export async function signup(formData: FormData) {
+  const parsed = signupSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+    full_name: formData.get('full_name'),
+    contact_number: formData.get('contact_number'),
+    barangay: formData.get('barangay'),
+  })
+
+  if (!parsed.success) {
+    redirect(
+      `/signup?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Please check your registration details.'),
+      )}`,
+    )
+  }
+
   const supabase = await createClient()
+  const { email, password, full_name, contact_number, barangay } = parsed.data
 
-  const email = formData.get('email') as string
-  const password = formData.get('password') as string
-  const fullName = formData.get('full_name') as string
-  const contactNumber = formData.get('contact_number') as string
-  const barangay = formData.get('barangay') as string
-
-  const { error } = await supabase.auth.signUp({
+  // Never pass a role from client input; the database trigger forces role = 'donor'.
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
       data: {
-        full_name: fullName,
-        contact_number: contactNumber,
-        barangay: barangay,
-        role: 'donor', // laging donor ang default sa signup, admin gagawin manually
+        full_name,
+        contact_number,
+        barangay,
       },
     },
   })
 
   if (error) {
-    redirect(`/signup?error=${encodeURIComponent(error.message)}`)
+    console.error('[signup] Supabase auth.signUp failed:', error.message)
+    redirect(
+      `/signup?error=${encodeURIComponent(
+        'Could not create your account. Please verify your details or try logging in.',
+      )}`,
+    )
   }
 
-  redirect('/login')
+  if (!data.session) {
+    redirect('/signup/check-email')
+  }
+
+  revalidatePath('/', 'layout')
+  redirect('/onboarding')
 }
 
 export async function login(formData: FormData) {
-  const supabase = await createClient()
-
-  const email = formData.get('email') as string
-  const password = formData.get('password') as string
-
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
+  const parsed = loginSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
   })
 
-  if (error) {
-    redirect(`/login?error=${encodeURIComponent(error.message)}`)
+  if (!parsed.success) {
+    redirect(
+      `/login?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Enter your email and password.'),
+      )}`,
+    )
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.signInWithPassword(parsed.data)
+
+  if (error || !data.user) {
+    if (error) console.error('[login] Sign-in failed:', error.message)
+    redirect(`/login?error=${encodeURIComponent('Invalid email or password.')}`)
   }
 
   revalidatePath('/', 'layout')
 
-  if (data.user?.user_metadata?.role === 'admin') {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', data.user.id)
+    .maybeSingle()
+
+  if (isAdminProfile(profile)) {
+    if (isAdminMfaRequired()) {
+      const { data: aalData } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (needsAdminMfaChallenge(aalData, true)) {
+        redirect('/admin/mfa')
+      }
+    }
     redirect('/admin')
   }
 
-  if (data.user?.user_metadata?.consent !== true) {
+  const { data: consentRecord } = await supabase
+    .from('consent_records')
+    .select('id')
+    .eq('user_id', data.user.id)
+    .eq('policy_version', CONSENT_POLICY_VERSION)
+    .maybeSingle()
+
+  if (!consentRecord) {
     redirect('/onboarding')
   }
 
   redirect('/dashboard')
 }
 
-export async function completeOnboarding(formData: FormData) {
-  const supabase = await createClient()
-  const { data, error: userError } = await supabase.auth.getUser()
-
-  if (userError || !data.user) {
-    redirect('/login')
-  }
-
-  if (formData.get('consent') !== 'on') {
-    redirect('/onboarding?error=You must accept the privacy consent to continue.')
-  }
-
-  const fullName = (formData.get('full_name') as string) || 'Donor'
-  const contactNumber = (formData.get('contact_number') as string) || ''
-  const barangay = (formData.get('barangay') as string) || ''
-  const bloodType = (formData.get('blood_type') as string) || 'Unknown'
-  const availability = (formData.get('availability') as string) || 'Not set'
-  const donationCountInput = String(formData.get('previous_donation_count') ?? '').trim()
-  const previousDonationCount = Number(donationCountInput)
-  const medicalConditionStatus = String(formData.get('medical_condition_status') ?? '')
-  const medicalConditionDetails = String(formData.get('medical_condition_details') ?? '').trim()
-  const validMedicalConditionStatuses = ['yes', 'no', 'prefer_not_to_say']
-
-  if (!/^\d+$/.test(donationCountInput) || !Number.isSafeInteger(previousDonationCount) || previousDonationCount < 0) {
-    redirect('/onboarding?error=Enter a valid non-negative number of previous blood donations.')
-  }
-
-  if (!validMedicalConditionStatuses.includes(medicalConditionStatus)) {
-    redirect('/onboarding?error=Select an answer for the medical condition question.')
-  }
-
-  if (medicalConditionDetails.length > 1000) {
-    redirect('/onboarding?error=Keep the medical condition note to 1,000 characters or fewer.')
-  }
-
-  const { error: updateError } = await supabase.auth.updateUser({
-    data: { full_name: fullName, contact_number: contactNumber, barangay, blood_type: bloodType, availability, consent: true },
+export async function adminLogin(formData: FormData) {
+  const parsed = loginSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
   })
 
-  if (updateError) {
-    redirect(`/onboarding?error=${encodeURIComponent(updateError.message)}`)
+  if (!parsed.success) {
+    redirect(
+      `/admin/login?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Enter your email and password.'),
+      )}`,
+    )
   }
 
-  const { error: profileError } = await supabase.from('profiles').upsert(
-    {
-      id: data.user.id,
-      email: data.user.email,
-      full_name: fullName,
-      contact_number: contactNumber,
-      barangay,
-      blood_type: bloodType,
-      availability,
-      previous_donation_count: previousDonationCount,
-      medical_condition_status: medicalConditionStatus,
-      medical_condition_details: medicalConditionStatus === 'yes' ? medicalConditionDetails || null : null,
-      role: 'donor',
-      consent: true,
-    },
-    { onConflict: 'id' },
-  )
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.signInWithPassword(parsed.data)
+
+  if (error || !data.user) {
+    if (error) console.error('[adminLogin] Sign-in failed:', error.message)
+    redirect(`/admin/login?error=${encodeURIComponent('Invalid email or password.')}`)
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', data.user.id)
+    .maybeSingle()
+
+  if (profileError || !isAdminProfile(profile)) {
+    await supabase.auth.signOut()
+    redirect(
+      `/admin/login?error=${encodeURIComponent('This account is not an admin account.')}`,
+    )
+  }
+
+  revalidatePath('/', 'layout')
+
+  if (isAdminMfaRequired()) {
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    if (needsAdminMfaChallenge(aalData, true)) {
+      redirect('/admin/mfa')
+    }
+  }
+
+  redirect('/admin')
+}
+
+export async function completeOnboarding(formData: FormData) {
+  const { supabase, user, profile } = await requireUser()
+
+  if (isAdminProfile(profile)) {
+    redirect('/admin')
+  }
+
+  const parsed = onboardingSchema.safeParse({
+    full_name: formData.get('full_name'),
+    contact_number: formData.get('contact_number'),
+    barangay: formData.get('barangay'),
+    blood_type: formData.get('blood_type'),
+    availability: formData.get('availability'),
+    previous_donation_count: String(formData.get('previous_donation_count') ?? '').trim(),
+    medical_condition_status: formData.get('medical_condition_status'),
+    medical_condition_details: formData.get('medical_condition_details') ?? '',
+    consent: formData.get('consent'),
+  })
+
+  if (!parsed.success) {
+    redirect(
+      `/onboarding?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Please review your onboarding details.'),
+      )}`,
+    )
+  }
+
+  const {
+    full_name,
+    contact_number,
+    barangay,
+    blood_type,
+    availability,
+    previous_donation_count,
+    medical_condition_status,
+    medical_condition_details,
+  } = parsed.data
+
+  const allowedProfileFields = {
+    email: user.email ?? null,
+    full_name,
+    contact_number,
+    barangay,
+    blood_type,
+    availability,
+    previous_donation_count,
+    medical_condition_status,
+    medical_condition_details:
+      medical_condition_status === 'yes' ? medical_condition_details || null : null,
+  }
+
+  const { error: profileError } = profile
+    ? await supabase
+        .from('profiles')
+        .update(allowedProfileFields)
+        .eq('id', user.id)
+    : await supabase.from('profiles').insert({
+        id: user.id,
+        ...allowedProfileFields,
+        role: 'donor',
+        verification_status: 'pending',
+        donor_status: 'active',
+        consent: false,
+      })
 
   if (profileError) {
-    redirect(`/onboarding?error=${encodeURIComponent(profileError.message)}`)
+    console.error('[completeOnboarding] Profile save failed:', profileError.message)
+    redirect(
+      `/onboarding?error=${encodeURIComponent(
+        'Could not save your donor profile. Please try again.',
+      )}`,
+    )
+  }
+
+  const { error: consentError } = await supabase.from('consent_records').upsert(
+    {
+      user_id: user.id,
+      policy_version: CONSENT_POLICY_VERSION,
+    },
+    { onConflict: 'user_id,policy_version', ignoreDuplicates: true },
+  )
+
+  if (consentError) {
+    console.error('[completeOnboarding] Consent save failed:', consentError.message)
+    redirect(
+      `/onboarding?error=${encodeURIComponent(
+        'Could not record your privacy consent. Please try again.',
+      )}`,
+    )
   }
 
   revalidatePath('/dashboard')
@@ -136,248 +294,414 @@ export async function completeOnboarding(formData: FormData) {
   redirect('/dashboard')
 }
 
-export async function adminLogin(formData: FormData) {
-  const supabase = await createClient()
-
-  const email = formData.get('email') as string
-  const password = formData.get('password') as string
-
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-
-  if (error) {
-    redirect(`/admin/login?error=${encodeURIComponent(error.message)}`)
-  }
-
-  if (data.user?.user_metadata?.role !== 'admin') {
-    await supabase.auth.signOut()
-    redirect(`/admin/login?error=${encodeURIComponent('This account is not an admin account.')}`)
-  }
-
-  revalidatePath('/', 'layout')
-  redirect('/admin')
-}
-
 export async function submitBloodRequest(formData: FormData) {
-  const supabase = await createClient()
-  const { data: userData, error: userError } = await supabase.auth.getUser()
+  const { supabase, user, profile } = await requireConsentedDonor()
 
-  if (userError || !userData.user) {
-    redirect('/login')
+  const parsed = bloodRequestSchema.safeParse({
+    requester_name: formData.get('requester_name'),
+    patient_name: formData.get('patient_name'),
+    blood_type: formData.get('blood_type'),
+    units_needed: formData.get('units_needed'),
+    urgency: formData.get('urgency'),
+    hospital: formData.get('hospital'),
+    reason: formData.get('reason') ?? '',
+  })
+
+  if (!parsed.success) {
+    redirect(
+      `/dashboard?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Please check your blood request details.'),
+      )}`,
+    )
   }
 
-  const hospital = formData.get('hospital')
-
-  if (typeof hospital !== 'string' || !hospitals.some((option) => option === hospital)) {
-    redirect('/dashboard?error=Please select a hospital from the list.')
+  const requesterBarangay = profile.barangay?.trim()
+  if (!requesterBarangay) {
+    redirect(
+      '/dashboard?error=Your donor profile is missing a barangay. Please complete your profile before requesting blood.',
+    )
   }
 
-  const requesterBarangay = userData.user.user_metadata?.barangay
+  // Enforce open pending and 24-hour request caps (mirrored by DB trigger).
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const [{ count: openCount }, { count: dailyCount }] = await Promise.all([
+    supabase
+      .from('blood_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('requester_id', user.id)
+      .eq('status', 'pending'),
+    supabase
+      .from('blood_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('requester_id', user.id)
+      .gte('created_at', oneDayAgo),
+  ])
 
-  if (typeof requesterBarangay !== 'string' || !requesterBarangay.trim()) {
-    redirect('/dashboard?error=Your donor profile is missing a barangay. Please complete your profile before requesting blood.')
+  if ((openCount ?? 0) >= MAX_OPEN_PENDING_REQUESTS) {
+    redirect(
+      `/dashboard?error=${encodeURIComponent(
+        `You already have ${MAX_OPEN_PENDING_REQUESTS} open pending requests. Please wait for review before submitting another.`,
+      )}`,
+    )
   }
 
-  const urgency = formData.get('urgency')
-
-  if (typeof urgency !== 'string' || !requestUrgencyOptions.some((option) => option.value === urgency)) {
-    redirect('/dashboard?error=Please select Routine or Urgent for the request urgency.')
+  if ((dailyCount ?? 0) >= MAX_DAILY_REQUESTS) {
+    redirect(
+      `/dashboard?error=${encodeURIComponent(
+        `Daily request limit (${MAX_DAILY_REQUESTS} requests per 24 hours) reached.`,
+      )}`,
+    )
   }
+
+  const { requester_name, patient_name, blood_type, units_needed, urgency, hospital, reason } =
+    parsed.data
 
   const { error } = await supabase.from('blood_requests').insert({
-    requester_id: userData.user.id,
-    requester_name: (formData.get('requester_name') as string) || 'Donor',
-    requester_email: userData.user.email ?? '',
-    patient_name: (formData.get('patient_name') as string) || 'Patient',
-    blood_type: (formData.get('blood_type') as string) || 'O+',
-    units_needed: Number(formData.get('units_needed') as string) || 1,
+    requester_id: user.id,
+    requester_name,
+    requester_email: user.email ?? profile.email ?? '',
+    patient_name,
+    blood_type,
+    units_needed,
     urgency,
-    barangay: requesterBarangay.trim(),
+    barangay: requesterBarangay,
     hospital,
-    reason: (formData.get('reason') as string) || null,
+    reason: reason || null,
   })
 
   if (error) {
-    redirect(`/dashboard?error=${encodeURIComponent(error.message)}`)
+    console.error('[submitBloodRequest] Insert failed:', error.message)
+    redirect(
+      `/dashboard?error=${encodeURIComponent(
+        'Could not submit your blood request. Please check your details and try again.',
+      )}`,
+    )
   }
 
+  revalidatePath('/dashboard')
   revalidatePath('/admin')
+  revalidatePath('/admin/requests')
   redirect('/dashboard?request=success')
 }
 
 export async function updateDonorAvailability(formData: FormData) {
-  const supabase = await createClient()
-  const { data, error: userError } = await supabase.auth.getUser()
+  const { supabase, user } = await requireConsentedDonor()
 
-  if (userError || !data.user) {
-    redirect('/login')
-  }
-
-  const bloodType = (formData.get('blood_type') as string) || 'Unknown'
-  const availability = (formData.get('availability') as string) || 'Not set'
-
-  const { error: updateError } = await supabase.auth.updateUser({
-    data: { blood_type: bloodType, availability },
+  const parsed = availabilitySchema.safeParse({
+    blood_type: formData.get('blood_type'),
+    availability: formData.get('availability'),
   })
 
-  if (updateError) {
-    redirect(`/dashboard?error=${encodeURIComponent(updateError.message)}`)
+  if (!parsed.success) {
+    redirect(
+      `/dashboard?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Invalid availability update.'),
+      )}`,
+    )
   }
 
   const { error: profileError } = await supabase
     .from('profiles')
-    .update({ blood_type: bloodType, availability })
-    .eq('id', data.user.id)
+    .update({
+      blood_type: parsed.data.blood_type,
+      availability: parsed.data.availability,
+    })
+    .eq('id', user.id)
 
   if (profileError) {
-    redirect(`/dashboard?error=${encodeURIComponent(profileError.message)}`)
+    console.error('[updateDonorAvailability] Update failed:', profileError.message)
+    redirect(
+      `/dashboard?error=${encodeURIComponent('Could not update availability. Please try again.')}`,
+    )
   }
 
   revalidatePath('/dashboard')
+  revalidatePath('/admin/donors')
+  revalidatePath('/admin/map')
   redirect('/dashboard?profile=updated')
 }
 
-export async function updateDonorStatus(formData: FormData) {
-  const supabase = await createClient()
-  const { data, error: userError } = await supabase.auth.getUser()
+export async function updateSmsPreference(formData: FormData) {
+  const { supabase, user } = await requireConsentedDonor()
 
-  if (userError || data.user?.user_metadata?.role !== 'admin') {
-    redirect('/login')
-  }
+  const parsed = smsOptOutSchema.safeParse({
+    sms_opt_out: String(formData.get('sms_opt_out') ?? 'false'),
+  })
 
-  const donorId = (formData.get('donor_id') as string) || ''
-  const verificationStatus = (formData.get('verification_status') as string) || 'pending'
-  const donorStatus = (formData.get('donor_status') as string) || 'active'
-  const validVerificationStatuses = ['pending', 'approved', 'rejected']
-  const validDonorStatuses = ['active', 'inactive', 'unavailable', 'deferred']
-
-  if (!donorId || !validVerificationStatuses.includes(verificationStatus) || !validDonorStatuses.includes(donorStatus)) {
-    redirect('/admin/donors?error=Invalid donor status update')
+  if (!parsed.success) {
+    redirect('/dashboard?error=Invalid SMS preference selection.')
   }
 
   const { error } = await supabase
     .from('profiles')
-    .update({ verification_status: verificationStatus, donor_status: donorStatus })
-    .eq('id', donorId)
+    .update({ sms_opt_out: parsed.data.sms_opt_out })
+    .eq('id', user.id)
 
   if (error) {
-    redirect(`/admin/donors?error=${encodeURIComponent(error.message)}`)
+    console.error('[updateSmsPreference] Update failed:', error.message)
+    redirect('/dashboard?error=Could not update SMS preference.')
   }
 
+  revalidatePath('/dashboard')
+  revalidatePath('/admin/sms')
   revalidatePath('/admin/donors')
+  redirect('/dashboard?profile=updated')
+}
+
+export async function submitDataRequest(formData: FormData) {
+  const { supabase, user } = await requireConsentedDonor()
+
+  const parsed = dataRequestSchema.safeParse({
+    request_type: formData.get('request_type'),
+    reason: formData.get('reason') ?? '',
+  })
+
+  if (!parsed.success) {
+    redirect(
+      `/dashboard?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Invalid data request.'),
+      )}`,
+    )
+  }
+
+  const { error } = await supabase.from('data_requests').insert({
+    user_id: user.id,
+    request_type: parsed.data.request_type,
+    reason: parsed.data.reason || null,
+  })
+
+  if (error) {
+    console.error('[submitDataRequest] Insert failed:', error.message)
+    redirect('/dashboard?error=Could not submit your data privacy request.')
+  }
+
+  revalidatePath('/dashboard')
+  redirect('/dashboard?data_request=submitted')
+}
+
+export async function updateDonorStatus(formData: FormData) {
+  const { supabase, user } = await requireAdmin()
+
+  const parsed = donorStatusSchema.safeParse({
+    donor_id: formData.get('donor_id'),
+    verification_status: formData.get('verification_status'),
+    donor_status: formData.get('donor_status'),
+  })
+
+  if (!parsed.success) {
+    redirect('/admin/donors?error=Invalid donor status update')
+  }
+
+  const { donor_id, verification_status, donor_status } = parsed.data
+
+  const { data: existingDonor, error: fetchError } = await supabase
+    .from('profiles')
+    .select('verification_status, donor_status')
+    .eq('id', donor_id)
+    .maybeSingle()
+
+  if (fetchError || !existingDonor) {
+    redirect('/admin/donors?error=Donor profile not found.')
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ verification_status, donor_status })
+    .eq('id', donor_id)
+
+  if (error) {
+    console.error('[updateDonorStatus] Update failed:', error.message)
+    redirect('/admin/donors?error=Could not update donor status.')
+  }
+
+  const oldStatus = `${existingDonor.verification_status}/${existingDonor.donor_status}`
+  const newStatus = `${verification_status}/${donor_status}`
+
+  const { error: auditError } = await supabase.from('admin_audit_log').insert({
+    admin_id: user.id,
+    action: 'update_donor_status',
+    target_type: 'profile',
+    target_id: donor_id,
+    old_status: oldStatus,
+    new_status: newStatus,
+  })
+
+  if (auditError) {
+    console.error('[updateDonorStatus] Audit log failed:', auditError.message)
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/donors')
+  revalidatePath(`/admin/donors/${donor_id}`)
+  revalidatePath('/admin/map')
   redirect('/admin/donors?updated=1')
 }
 
-function normalizeSmsPhoneNumber(phone: string) {
-  const trimmedPhone = phone.trim()
-  const digits = trimmedPhone.replace(/\D/g, '')
-
-  if (/^09\d{9}$/.test(digits)) {
-    return `+63${digits.slice(1)}`
-  }
-
-  if (/^9\d{9}$/.test(digits)) {
-    return `+63${digits}`
-  }
-
-  if (/^639\d{9}$/.test(digits)) {
-    return `+${digits}`
-  }
-
-  if (trimmedPhone.startsWith('+') && /^\+[1-9]\d{7,14}$/.test(`+${digits}`)) {
-    return `+${digits}`
-  }
-
-  return null
-}
-
-function redirectToSms(donorId: string, key: 'error' | 'sent', value: string): never {
-  const params = new URLSearchParams({ donor: donorId, [key]: value })
-  redirect(`/admin/sms?${params.toString()}`)
-}
-
 export async function sendDonorSms(formData: FormData) {
-  const supabase = await createClient()
-  const { data, error: userError } = await supabase.auth.getUser()
+  const { supabase, user } = await requireAdmin()
 
-  if (userError || data.user?.user_metadata?.role !== 'admin') {
-    redirect('/login')
+  const rawMulti = formData
+    .getAll('donor_ids')
+    .map((v) => String(v).trim())
+    .filter(Boolean)
+  const rawSingle = String(formData.get('donor_id') ?? '').trim()
+  const donorIds = Array.from(
+    new Set(rawMulti.length > 0 ? rawMulti : rawSingle ? [rawSingle] : []),
+  )
+  const primaryDonorId = donorIds[0] ?? ''
+
+  const parsed = sendSmsSchema.safeParse({
+    donor_ids: donorIds,
+    message: formData.get('message'),
+  })
+
+  if (!parsed.success) {
+    redirectToSms(
+      primaryDonorId,
+      'error',
+      firstZodError(parsed.error.issues, 'Choose valid donors and enter a valid SMS message.'),
+    )
   }
 
-  const donorId = String(formData.get('donor_id') ?? '').trim()
-  const message = String(formData.get('message') ?? '').trim()
-
-  if (!donorId || !message || message.length > 1000) {
-    redirectToSms(donorId, 'error', 'Choose a donor and enter a message of 1,000 characters or fewer.')
+  if (!isTwilioConfigured()) {
+    redirectToSms(
+      primaryDonorId,
+      'error',
+      'SMS sending is not configured on the server.',
+    )
   }
 
-  const { data: donor, error: donorError } = await supabase
+  // Enforce per-admin hourly SMS rate limit
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  const { count: recentSmsCount } = await supabase
+    .from('sms_logs')
+    .select('id', { count: 'exact', head: true })
+    .eq('admin_id', user.id)
+    .gte('created_at', oneHourAgo)
+    .eq('status', 'sent')
+
+  if ((recentSmsCount ?? 0) + parsed.data.donor_ids.length > SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
+    redirectToSms(
+      primaryDonorId,
+      'error',
+      `Hourly SMS limit (${SMS_ADMIN_RATE_LIMIT_PER_HOUR} messages/hour) would be exceeded.`,
+    )
+  }
+
+  const { data: donors, error: donorError } = await supabase
     .from('profiles')
-    .select('contact_number')
-    .eq('id', donorId)
+    .select('id, contact_number, consent, sms_opt_out')
+    .in('id', parsed.data.donor_ids)
     .eq('role', 'donor')
-    .eq('consent', true)
-    .maybeSingle()
 
-  if (donorError) {
-    redirectToSms(donorId, 'error', 'Could not load the donor contact number.')
+  if (donorError || !donors?.length) {
+    if (donorError) console.error('[sendDonorSms] Donor query failed:', donorError.message)
+    redirectToSms(primaryDonorId, 'error', 'Could not load selected donor records.')
   }
 
-  if (!donor?.contact_number) {
-    redirectToSms(donorId, 'error', 'This donor does not have a saved contact number.')
-  }
+  const { data: consentRows } = await supabase
+    .from('consent_records')
+    .select('user_id')
+    .in('user_id', parsed.data.donor_ids)
+    .eq('policy_version', CONSENT_POLICY_VERSION)
 
-  const phoneNumber = normalizeSmsPhoneNumber(donor.contact_number)
+  const consentedSet = new Set((consentRows ?? []).map((row) => row.user_id))
+  const fullMessage = `${parsed.data.message}${SMS_OPT_OUT_FOOTER}`
 
-  if (!phoneNumber) {
-    redirectToSms(donorId, 'error', 'The donor’s saved contact number is not valid for SMS.')
-  }
+  let sentCount = 0
+  let skippedOptOut = 0
+  let skippedNoConsent = 0
+  let failedCount = 0
 
-  const accountSid = process.env.TWILIO_ACCOUNT_SID
-  const authToken = process.env.TWILIO_AUTH_TOKEN
-  const fromNumber = process.env.TWILIO_FROM_NUMBER
+  for (const donor of donors) {
+    if (!donor.consent || !consentedSet.has(donor.id)) {
+      skippedNoConsent += 1
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: donor.id,
+        sms_type: 'custom',
+        status: 'skipped_no_consent',
+      })
+      continue
+    }
 
-  if (!accountSid || !authToken || !fromNumber) {
-    redirectToSms(donorId, 'error', 'SMS sending is not configured. Set the Twilio account, token, and sender number on the server.')
-  }
+    if (donor.sms_opt_out) {
+      skippedOptOut += 1
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: donor.id,
+        sms_type: 'custom',
+        status: 'skipped_opt_out',
+      })
+      continue
+    }
 
-  let response: Response
+    const phoneNumber = donor.contact_number
+      ? normalizeSmsPhoneNumber(donor.contact_number)
+      : null
 
-  try {
-    response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({ To: phoneNumber, From: fromNumber, Body: message }),
-    })
-  } catch {
-    redirectToSms(donorId, 'error', 'Could not connect to the SMS provider. Please try again.')
-  }
+    if (!phoneNumber) {
+      failedCount += 1
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: donor.id,
+        sms_type: 'custom',
+        status: 'failed',
+      })
+      continue
+    }
 
-  if (!response.ok) {
-    redirectToSms(donorId, 'error', `The SMS provider rejected the message (HTTP ${response.status}). Check the account, sender number, and recipient.`)
+    const result = await sendTwilioSms({ to: phoneNumber, body: fullMessage })
+    if (result.ok) {
+      sentCount += 1
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: donor.id,
+        sms_type: 'custom',
+        status: 'sent',
+      })
+    } else {
+      failedCount += 1
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: donor.id,
+        sms_type: 'custom',
+        status: 'failed',
+      })
+    }
   }
 
   revalidatePath('/admin/sms')
-  redirectToSms(donorId, 'sent', 'The SMS provider accepted the message for delivery.')
+
+  if (sentCount === 0) {
+    redirectToSms(
+      primaryDonorId,
+      'error',
+      `No messages were sent (opted out: ${skippedOptOut}, unconsented: ${skippedNoConsent}, failed: ${failedCount}).`,
+    )
+  }
+
+  const summaryParts = [`Sent ${sentCount} SMS message(s)`]
+  if (skippedOptOut > 0) summaryParts.push(`${skippedOptOut} opted out`)
+  if (skippedNoConsent > 0) summaryParts.push(`${skippedNoConsent} missing consent`)
+  if (failedCount > 0) summaryParts.push(`${failedCount} failed`)
+
+  redirectToSms(primaryDonorId, 'sent', `${summaryParts.join(' · ')}.`)
 }
 
 export async function updateBloodRequestStatus(formData: FormData) {
-  const supabase = await createClient()
-  const { data, error: userError } = await supabase.auth.getUser()
+  const { supabase, user } = await requireAdmin()
 
-  if (userError || data.user?.user_metadata?.role !== 'admin') {
-    redirect('/login')
+  const parsed = requestStatusSchema.safeParse({
+    request_id: formData.get('request_id'),
+    status: formData.get('status'),
+  })
+
+  if (!parsed.success) {
+    redirect('/admin/requests?error=Invalid request status')
   }
 
-  const requestId = formData.get('request_id') as string
-  const status = formData.get('status') as string
-  const allowedStatuses = ['pending', 'approved', 'rejected', 'fulfilled']
-
-  if (!requestId || !allowedStatuses.includes(status)) {
-    redirect('/admin?error=Invalid request status')
-  }
+  const { request_id: requestId, status } = parsed.data
 
   const { data: request, error: requestError } = await supabase
     .from('blood_requests')
@@ -386,7 +710,7 @@ export async function updateBloodRequestStatus(formData: FormData) {
     .single()
 
   if (requestError || !request) {
-    redirect(`/admin?error=${encodeURIComponent(requestError?.message ?? 'Blood request not found')}`)
+    redirect('/admin/requests?error=Blood request not found.')
   }
 
   const { error } = await supabase
@@ -395,39 +719,89 @@ export async function updateBloodRequestStatus(formData: FormData) {
     .eq('id', requestId)
 
   if (error) {
-    redirect(`/admin?error=${encodeURIComponent(error.message)}`)
+    console.error('[updateBloodRequestStatus] Update failed:', error.message)
+    redirect('/admin/requests?error=Could not update blood request status.')
   }
 
-  const shouldNotify = request.status !== status && ['approved', 'rejected', 'fulfilled'].includes(status)
+  const { error: auditError } = await supabase.from('admin_audit_log').insert({
+    admin_id: user.id,
+    action: 'update_request_status',
+    target_type: 'blood_request',
+    target_id: requestId,
+    old_status: request.status,
+    new_status: status,
+  })
+
+  if (auditError) {
+    console.error('[updateBloodRequestStatus] Audit log failed:', auditError.message)
+  }
+
+  const shouldNotify =
+    request.status !== status && ['approved', 'rejected', 'fulfilled'].includes(status)
   let smsError = ''
 
-  if (shouldNotify && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('contact_number')
-      .eq('id', request.requester_id)
-      .single()
+  if (shouldNotify && isTwilioConfigured()) {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    const [{ count: recentSmsCount }, { data: profile }] = await Promise.all([
+      supabase
+        .from('sms_logs')
+        .select('id', { count: 'exact', head: true })
+        .eq('admin_id', user.id)
+        .gte('created_at', oneHourAgo)
+        .eq('status', 'sent'),
+      supabase
+        .from('profiles')
+        .select('contact_number, consent, sms_opt_out')
+        .eq('id', request.requester_id)
+        .maybeSingle(),
+    ])
 
-    if (profile?.contact_number) {
+    if ((recentSmsCount ?? 0) >= SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
+      smsError = 'Status updated, but hourly SMS rate limit was reached.'
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: request.requester_id,
+        sms_type: 'request_status',
+        status: 'rate_limited',
+      })
+    } else if (!profile?.consent) {
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: request.requester_id,
+        sms_type: 'request_status',
+        status: 'skipped_no_consent',
+      })
+    } else if (profile.sms_opt_out) {
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: request.requester_id,
+        sms_type: 'request_status',
+        status: 'skipped_opt_out',
+      })
+    } else if (profile.contact_number) {
       const phoneNumber = normalizeSmsPhoneNumber(profile.contact_number)
 
       if (!phoneNumber) {
-        smsError = 'Status updated, but the result SMS could not be sent because the saved number is invalid.'
+        smsError =
+          'Status updated, but the result SMS could not be sent because the saved number is invalid.'
+        await supabase.from('sms_logs').insert({
+          admin_id: user.id,
+          recipient_donor_id: request.requester_id,
+          sms_type: 'request_status',
+          status: 'failed',
+        })
       } else {
-        const message = `Hello ${request.requester_name}, your blood request for ${request.patient_name} is now ${status}. Please contact the Blood Donor System administrator for details.`
-        const response = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')}`,
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: new URLSearchParams({ To: phoneNumber, From: process.env.TWILIO_FROM_NUMBER, Body: message }),
-          },
-        )
+        const message = `Hello ${request.requester_name}, your blood request for ${request.patient_name} is now ${status}. Please contact the BloodLink administrator for details.`
+        const smsResult = await sendTwilioSms({ to: phoneNumber, body: message })
 
-        if (!response.ok) {
+        await supabase.from('sms_logs').insert({
+          admin_id: user.id,
+          recipient_donor_id: request.requester_id,
+          sms_type: 'request_status',
+          status: smsResult.ok ? 'sent' : 'failed',
+        })
+
+        if (!smsResult.ok) {
           smsError = 'Status updated, but the result SMS could not be sent.'
         }
       }
@@ -437,7 +811,10 @@ export async function updateBloodRequestStatus(formData: FormData) {
   revalidatePath('/admin')
   revalidatePath('/admin/requests')
   revalidatePath('/admin/requests/history')
-  redirect(`/admin/requests/history?updated=success${smsError ? `&error=${encodeURIComponent(smsError)}` : ''}`)
+  revalidatePath('/dashboard')
+  redirect(
+    `/admin/requests/history?updated=success${smsError ? `&error=${encodeURIComponent(smsError)}` : ''}`,
+  )
 }
 
 export async function logout() {

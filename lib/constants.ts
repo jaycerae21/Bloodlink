@@ -1,0 +1,58 @@
+export const CONSENT_POLICY_VERSION = '2026-01'
+
+export const BLOOD_TYPES = [
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'O+',
+  'O-',
+] as const
+
+export const PROFILE_BLOOD_TYPES = ['Unknown', ...BLOOD_TYPES] as const
+
+export const AVAILABILITY_OPTIONS = [
+  'Weekends',
+  'Weekdays',
+  'Any time',
+  'Only emergencies',
+  'Not available',
+] as const
+
+export const MEDICAL_CONDITION_STATUSES = [
+  'yes',
+  'no',
+  'prefer_not_to_say',
+] as const
+
+export const VERIFICATION_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+] as const
+
+export const DONOR_STATUSES = [
+  'active',
+  'inactive',
+  'unavailable',
+  'deferred',
+] as const
+
+export const BLOOD_REQUEST_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'fulfilled',
+] as const
+
+export const MAX_OPEN_PENDING_REQUESTS = 3
+export const MAX_DAILY_REQUESTS = 5
+export const MAX_UNITS_NEEDED = 10
+
+export const SMS_MAX_RECIPIENTS_PER_SEND = 10
+export const SMS_MAX_MESSAGE_LENGTH = 800
+export const SMS_ADMIN_RATE_LIMIT_PER_HOUR = 30
+export const SMS_OPT_OUT_FOOTER =
+  ' Reply STOP or disable SMS in your BloodLink profile to opt out.'
