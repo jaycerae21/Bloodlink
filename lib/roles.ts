@@ -42,3 +42,28 @@ export function needsAdminMfaChallenge(
   if (!mfaRequired) return false
   return aal?.currentLevel !== 'aal2'
 }
+
+export function resolvePostLoginDestination({
+  role,
+  needsMfaChallenge = false,
+  hasConsent,
+  hasActiveCard,
+  isGraceActive = false,
+}: {
+  role: UserRole
+  needsMfaChallenge?: boolean
+  hasConsent: boolean
+  hasActiveCard: boolean
+  isGraceActive?: boolean
+}): '/admin/mfa' | '/admin' | '/onboarding' | '/onboarding?step=2' | '/dashboard' {
+  if (role === 'admin') {
+    return needsMfaChallenge ? '/admin/mfa' : '/admin'
+  }
+  if (!hasConsent) {
+    return '/onboarding'
+  }
+  if (!hasActiveCard && !isGraceActive) {
+    return '/onboarding?step=2'
+  }
+  return '/dashboard'
+}
