@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
-import { requireConsentedDonor } from '@/lib/auth'
+import { requireConsentedUser } from '@/lib/auth'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
 
 export async function POST(request: Request) {
-  const { supabase, user } = await requireConsentedDonor()
+  const { supabase, user } = await requireConsentedUser()
 
   let formData: FormData
   try {
@@ -29,10 +29,14 @@ export async function POST(request: Request) {
     )
   }
 
+  revalidatePath('/onboarding')
   revalidatePath('/dashboard')
+  revalidatePath('/admin')
   revalidatePath('/admin/donors')
   revalidatePath('/admin/requests')
   revalidatePath('/admin/reports')
+  revalidatePath('/admin/map')
+  revalidatePath('/admin/sms')
 
   return NextResponse.json(
     { ok: true, card: result.card, signedUrl: result.signedUrl },

@@ -4,8 +4,12 @@ import sharp from 'sharp'
 vi.mock('server-only', () => ({}))
 
 import {
+  computeDefaultVerifiedUntilYmd,
   detectImageFormatFromBytes,
+  evaluateRequestEligibility,
   evaluateRequestEligibilityWithCard,
+  getDonorVerification,
+  isVerifiedDonorCardRequired,
 } from '@/lib/donor-cards'
 import { sanitizeDonorCardImage } from '@/lib/donor-cards-server'
 
@@ -68,12 +72,137 @@ describe('donor-cards validation & EXIF stripping', () => {
     expect(afterMeta.height).toBeLessThanOrEqual(1600)
   })
 
-  it('enforces request eligibility across none, pending, approved, rejected, expired, and flag states', () => {
+  it('defaults REQUIRE_VERIFIED_DONOR_CARD to true unless explicitly set to false', () => {
+    expect(isVerifiedDonorCardRequired(undefined)).toBe(true)
+    expect(isVerifiedDonorCardRequired('')).toBe(true)
+    expect(isVerifiedDonorCardRequired('true')).toBe(true)
+    expect(isVerifiedDonorCardRequired('false')).toBe(false)
+    expect(isVerifiedDonorCardRequired(' FALSE ')).toBe(false)
+  })
+
+  it('derives getDonorVerification across unverified, pending, approved, expiring_soon, expired, rejected, re-verify window, and grace period', () => {
+    const refNow = new Date('2026-12-09T04:00:00.000Z') // 2026-12-09 Manila
+
+    // 1. Unverified (no card, no grace)
+    expect(getDonorVerification({ verification_status: 'unverified' }, null, refNow)).toMatchObject({
+      status: 'unverified',
+      isVerified: false,
+      hasActiveCard: false,
+      isGraceActive: false,
+    })
+
+    // 2. Pending card
+    expect(
+      getDonorVerification(
+        { verification_status: 'pending' },
+        { status: 'pending', expires_on: null, rejection_reason: null },
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'pending',
+      isVerified: false,
+      hasActiveCard: true,
+    })
+
+    // 3. Approved with 12-month verified_until well in the future (> 30 days)
+    expect(
+      getDonorVerification(
+        { verification_status: 'approved' },
+        {
+          status: 'approved',
+          expires_on: null,
+          verified_until: computeDefaultVerifiedUntilYmd(refNow),
+          rejection_reason: null,
+        },
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'approved',
+      isVerified: true,
+      hasActiveCard: true,
+      effectiveExpiryYmd: '2027-12-09',
+    })
+
+    // 4. Expiring soon (within 30 days)
+    expect(
+      getDonorVerification(
+        { verification_status: 'approved' },
+        { status: 'approved', expires_on: '2026-12-20', rejection_reason: null },
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'expiring_soon',
+      isVerified: true,
+      daysRemaining: 11,
+    })
+
+    // 5. Expired (expires_on or verified_until before Manila today)
+    expect(
+      getDonorVerification(
+        { verification_status: 'approved' },
+        { status: 'approved', expires_on: '2026-12-08', rejection_reason: null },
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'expired',
+      isVerified: false,
+      hasActiveCard: true,
+    })
+
+    // 6. Rejected
+    expect(
+      getDonorVerification(
+        { verification_status: 'rejected' },
+        { status: 'rejected', expires_on: null, rejection_reason: 'Blurry image' },
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'rejected',
+      isVerified: false,
+      rejectionReason: 'Blurry image',
+    })
+
+    // 7. Existing approved donor without card inside grace period -> approved + isGraceActive
+    expect(
+      getDonorVerification(
+        {
+          verification_status: 'approved',
+          verification_grace_until: '2026-12-25T00:00:00.000Z',
+        },
+        null,
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'approved',
+      isVerified: true,
+      hasActiveCard: false,
+      isGraceActive: true,
+    })
+
+    // 8. Existing approved donor whose grace deadline passed -> treated as unverified
+    expect(
+      getDonorVerification(
+        {
+          verification_status: 'approved',
+          verification_grace_until: '2026-12-01T00:00:00.000Z',
+        },
+        null,
+        refNow,
+      ),
+    ).toMatchObject({
+      status: 'unverified',
+      isVerified: false,
+      hasActiveCard: false,
+      isGraceActive: false,
+    })
+  })
+
+  it('enforces request eligibility across states and REQUIRE_VERIFIED_DONOR_CARD on/off', () => {
     const refNow = new Date('2026-12-09T04:00:00.000Z')
 
     expect(evaluateRequestEligibilityWithCard(null, false, refNow)).toMatchObject({
       allowed: false,
-      effectiveStatus: 'none',
+      effectiveStatus: 'unverified',
     })
 
     const pendingCard = {
@@ -90,14 +219,24 @@ describe('donor-cards validation & EXIF stripping', () => {
       effectiveStatus: 'pending',
     })
 
-    const approvedCard = {
-      status: 'approved' as const,
-      expires_on: '2027-01-01',
-      rejection_reason: null,
-    }
-    expect(evaluateRequestEligibilityWithCard(approvedCard, true, refNow)).toMatchObject({
+    const approvedFuture = getDonorVerification(
+      null,
+      { status: 'approved', expires_on: '2027-06-01', rejection_reason: null },
+      refNow,
+    )
+    expect(evaluateRequestEligibility(approvedFuture, true)).toMatchObject({
       allowed: true,
-      effectiveStatus: 'approved',
+      status: 'approved',
+    })
+
+    const expiringSoon = getDonorVerification(
+      null,
+      { status: 'approved', expires_on: '2026-12-25', rejection_reason: null },
+      refNow,
+    )
+    expect(evaluateRequestEligibility(expiringSoon, true)).toMatchObject({
+      allowed: true,
+      status: 'expiring_soon',
     })
 
     const expiredCard = {

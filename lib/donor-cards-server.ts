@@ -136,7 +136,7 @@ export async function processAndStoreDonorCard({
       expires_on: metaParsed.data.expires_on || null,
     })
     .select(
-      'id, status, card_number, issued_date, expires_on, rejection_reason, reviewed_at, created_at, updated_at',
+      'id, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
     )
     .single<DonorCardSummary>()
 

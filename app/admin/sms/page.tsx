@@ -9,6 +9,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { SMS_ADMIN_RATE_LIMIT_PER_HOUR, SMS_MAX_RECIPIENTS_PER_SEND } from '@/lib/constants'
+import { getDonorVerification, type DonorCardDbStatus } from '@/lib/donor-cards'
 
 export default async function AdminSmsPage({
   searchParams,
@@ -18,35 +19,69 @@ export default async function AdminSmsPage({
   const { supabase } = await requireAdmin()
   const params = await searchParams
 
-  const [{ data: donors, error }, { data: recentLogs }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('id, full_name, contact_number, barangay, blood_type, sms_opt_out')
-      .eq('role', 'donor')
-      .eq('consent', true)
-      .not('contact_number', 'is', null)
-      .order('full_name'),
-    supabase
-      .from('sms_logs')
-      .select('id, sms_type, status, created_at')
-      .order('created_at', { ascending: false })
-      .limit(8),
-  ])
+  const [{ data: donors, error }, { data: cardRows }, { data: recentLogs }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select(
+          'id, full_name, contact_number, barangay, blood_type, sms_opt_out, verification_status, verification_grace_until',
+        )
+        .eq('role', 'donor')
+        .eq('consent', true)
+        .not('contact_number', 'is', null)
+        .order('full_name'),
+      supabase
+        .from('donor_card_status_summary')
+        .select('donor_id, status, expires_on, verified_until'),
+      supabase
+        .from('sms_logs')
+        .select('id, sms_type, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(8),
+    ])
+
+  const cardByDonor = new Map(
+    (cardRows ?? []).map((row) => [row.donor_id as string, row]),
+  )
 
   const allWithNumbers = (donors ?? []).filter((donor) => donor.contact_number?.trim())
-  const smsDonors = allWithNumbers.filter((donor) => !donor.sms_opt_out)
-  const optedOutCount = allWithNumbers.length - smsDonors.length
+  const activeSmsCandidates = allWithNumbers.filter((donor) => !donor.sms_opt_out)
+  const optedOutCount = allWithNumbers.length - activeSmsCandidates.length
+
+  const smsDonors = activeSmsCandidates.filter((donor) => {
+    const cardRow = cardByDonor.get(donor.id)
+    const verification = getDonorVerification(
+      donor,
+      cardRow
+        ? {
+            status: cardRow.status as DonorCardDbStatus,
+            expires_on: (cardRow.expires_on as string | null) ?? null,
+            verified_until: (cardRow.verified_until as string | null) ?? null,
+          }
+        : null,
+    )
+    return verification.isVerified
+  })
+  const unverifiedExcludedCount = activeSmsCandidates.length - smsDonors.length
 
   return (
     <section className="space-y-6">
       <PageHeader
         eyebrow="Communication"
-        title="Send SMS to donors"
-        description={`Select up to ${SMS_MAX_RECIPIENTS_PER_SEND} consented donors who have not opted out. Opt-out instructions are appended automatically, and admins are limited to ${SMS_ADMIN_RATE_LIMIT_PER_HOUR} SMS per hour.`}
+        title="Send SMS to verified donors"
+        description={`Select up to ${SMS_MAX_RECIPIENTS_PER_SEND} consented, verified, non-expired donors who have not opted out. Opt-out wording is appended automatically, and admins are limited to ${SMS_ADMIN_RATE_LIMIT_PER_HOUR} SMS per hour.`}
         actions={
-          optedOutCount > 0 ? (
-            <Badge variant="neutral">{optedOutCount} opted out (excluded)</Badge>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="available">{smsDonors.length} verified eligible</Badge>
+            {unverifiedExcludedCount > 0 && (
+              <Badge variant="neutral">
+                {unverifiedExcludedCount} unverified/expired excluded
+              </Badge>
+            )}
+            {optedOutCount > 0 && (
+              <Badge variant="neutral">{optedOutCount} opted out</Badge>
+            )}
+          </div>
         }
       />
 
@@ -91,8 +126,8 @@ export default async function AdminSmsPage({
       ) : (
         <EmptyState
           icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-          title="No consented donors available for SMS"
-          description="No consented donors with a saved phone number (and active SMS opt-in) are available yet."
+          title="No verified consented donors available for SMS"
+          description="Only consented donors with an approved, non-expired donor card and a saved mobile number can receive SMS outreach."
         />
       )}
     </section>

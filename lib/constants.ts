@@ -28,6 +28,7 @@ export const MEDICAL_CONDITION_STATUSES = [
 ] as const
 
 export const VERIFICATION_STATUSES = [
+  'unverified',
   'pending',
   'approved',
   'rejected',
@@ -69,6 +70,10 @@ export const DONOR_CARD_STATUSES = [
   'approved',
   'rejected',
 ] as const
+export const DONOR_REVERIFICATION_MONTHS = 12
+export const DONOR_EXPIRY_WARNING_DAYS = 30
+export const EXISTING_DONOR_GRACE_DAYS = 30
+
 export const DONOR_CARD_REJECTION_PRESETS = [
   'Photo is blurry or unreadable',
   'Card details do not match donor profile',

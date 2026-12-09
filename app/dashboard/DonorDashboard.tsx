@@ -45,7 +45,8 @@ import {
   MAX_OPEN_PENDING_REQUESTS,
 } from '@/lib/constants'
 import {
-  evaluateRequestEligibilityWithCard,
+  evaluateRequestEligibility,
+  getDonorVerification,
   type DonorCardSummary,
 } from '@/lib/donor-cards'
 
@@ -81,7 +82,8 @@ export type DonorProfile = {
   availability: string
   consent: boolean
   consent_policy_version: string
-  verification_status: 'pending' | 'approved' | 'rejected'
+  verification_status: 'unverified' | 'pending' | 'approved' | 'rejected'
+  verification_grace_until?: string | null
   donor_status: 'active' | 'inactive' | 'unavailable' | 'deferred'
   sms_opt_out: boolean
   previous_donation_count: number | null
@@ -161,15 +163,111 @@ export default function DonorDashboard({
     setLiveCardSignedUrl(nextUrl)
   }
 
-  const cardEligibility = evaluateRequestEligibilityWithCard(
+  const verification = getDonorVerification(
+    {
+      verification_status: profile.verification_status,
+      verification_grace_until: profile.verification_grace_until,
+    },
     liveCard,
+  )
+  const cardEligibility = evaluateRequestEligibility(
+    verification,
     requireVerifiedCard,
   )
 
   const openPendingCount = myRequests.filter((r) => r.status === 'pending').length
 
+  const verificationBanner =
+    verification.status === 'pending' ? (
+      <AlertBanner variant="info">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Verification pending:</strong> an administrator is reviewing your donor card. You can browse your dashboard and update availability while blood request submission awaits approval.
+          </span>
+          <button
+            type="button"
+            onClick={() => selectTab('profile')}
+            className="font-semibold underline cursor-pointer"
+          >
+            View Verification
+          </button>
+        </span>
+      </AlertBanner>
+    ) : verification.status === 'rejected' ? (
+      <AlertBanner variant="error">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Verification rejected</strong>
+            {verification.rejectionReason ? `: ${verification.rejectionReason}` : '.'} Upload a clearer donor card to unlock blood requests.
+          </span>
+          <button
+            type="button"
+            onClick={() => selectTab('profile')}
+            className="font-semibold underline cursor-pointer"
+          >
+            Upload a new card
+          </button>
+        </span>
+      </AlertBanner>
+    ) : verification.status === 'expired' ? (
+      <AlertBanner variant="error">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Your donor card expired, please upload a new one.</strong> Blood request submission is locked until re-verified.
+          </span>
+          <button
+            type="button"
+            onClick={() => selectTab('profile')}
+            className="font-semibold underline cursor-pointer"
+          >
+            Upload a new card
+          </button>
+        </span>
+      </AlertBanner>
+    ) : verification.status === 'expiring_soon' ? (
+      <AlertBanner variant="info">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Your donor verification expires in{' '}
+            <strong>
+              {verification.daysRemaining} day{verification.daysRemaining === 1 ? '' : 's'}
+            </strong>{' '}
+            ({verification.effectiveExpiryYmd}). Renew early to avoid interruption.
+          </span>
+          <button
+            type="button"
+            onClick={() => selectTab('profile')}
+            className="font-semibold underline cursor-pointer"
+          >
+            Renew now
+          </button>
+        </span>
+      </AlertBanner>
+    ) : verification.isGraceActive && !liveCard ? (
+      <AlertBanner variant="info">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Existing donor grace period:</strong> upload your donor card by{' '}
+            <span className="font-mono font-semibold">
+              {verification.effectiveExpiryYmd}
+            </span>{' '}
+            to keep full verified access.
+          </span>
+          <button
+            type="button"
+            onClick={() => selectTab('profile')}
+            className="font-semibold underline cursor-pointer"
+          >
+            Upload card
+          </button>
+        </span>
+      </AlertBanner>
+    ) : null
+
   return (
     <div className="space-y-6">
+      {activeTab === 'overview' && verificationBanner}
+
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
           {/* Status card */}
@@ -185,8 +283,8 @@ export default function DonorDashboard({
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusBadge status={profile.donor_status} />
               <StatusBadge
-                status={profile.verification_status}
-                label={`Verification: ${profile.verification_status}`}
+                status={verification.status}
+                label={`Verification: ${verification.status.replace('_', ' ')}`}
               />
             </div>
             <p className="mt-3 text-xs leading-relaxed text-muted">
@@ -244,13 +342,22 @@ export default function DonorDashboard({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Button onClick={() => selectTab('request')}>
+                <Button
+                  disabled={!cardEligibility.allowed}
+                  onClick={() => selectTab('request')}
+                >
                   Request blood now
                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
-                <Button variant="outline" onClick={() => selectTab('availability')}>
-                  Update availability
-                </Button>
+                {!cardEligibility.allowed ? (
+                  <Button variant="outline" onClick={() => selectTab('profile')}>
+                    View verification status
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => selectTab('availability')}>
+                    Update availability
+                  </Button>
+                )}
               </div>
             </div>
           </Card>
@@ -360,6 +467,8 @@ export default function DonorDashboard({
           <DonorCardSection
             card={liveCard}
             signedUrl={liveCardSignedUrl}
+            profileVerificationStatus={profile.verification_status}
+            profileGraceUntil={profile.verification_grace_until}
             onCardSaved={handleCardSaved}
             mode="profile"
           />
@@ -626,39 +735,40 @@ export default function DonorDashboard({
             </AlertBanner>
           )}
 
-          {cardEligibility.effectiveStatus === 'none' ? (
-            <DonorCardSection
-              card={liveCard}
-              signedUrl={liveCardSignedUrl}
-              onCardSaved={handleCardSaved}
-              mode="inline-request"
-            />
-          ) : cardEligibility.allowed ? (
+          {cardEligibility.allowed ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-4 py-3 text-xs">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-foreground">Donor card:</span>
-                <StatusBadge status={cardEligibility.effectiveStatus} />
+                <span className="font-semibold text-foreground">Verification:</span>
+                <StatusBadge status={verification.status} />
+                {verification.effectiveExpiryYmd && (
+                  <span className="font-mono text-muted">
+                    Valid until {verification.effectiveExpiryYmd}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => selectTab('profile')}
                 className="font-medium text-secondary hover:underline cursor-pointer"
               >
-                Manage in Profile
+                Manage in Verification
               </button>
             </div>
           ) : (
             <AlertBanner variant="error">
-              <span className="flex flex-wrap items-center gap-2">
-                <span>{cardEligibility.reason}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={verification.status} />
+                  <span>{cardEligibility.reason}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => selectTab('profile')}
                   className="font-semibold underline cursor-pointer"
                 >
-                  Open Profile tab
+                  Open Verification section
                 </button>
-              </span>
+              </div>
             </AlertBanner>
           )}
 

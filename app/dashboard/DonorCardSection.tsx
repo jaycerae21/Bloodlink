@@ -18,28 +18,38 @@ import { Input } from '@/components/ui/Input'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import {
-  getEffectiveDonorCardStatus,
+  getDonorVerification,
   type DonorCardSummary,
 } from '@/lib/donor-cards'
 
 type DonorCardSectionProps = {
   card: DonorCardSummary | null
   signedUrl: string | null
+  profileVerificationStatus?: string | null
+  profileGraceUntil?: string | null
   onCardSaved?: (card: DonorCardSummary, signedUrl: string | null) => void
-  mode?: 'profile' | 'inline-request'
+  mode?: 'profile' | 'onboarding'
 }
 
 export function DonorCardSection({
   card,
   signedUrl,
+  profileVerificationStatus,
+  profileGraceUntil,
   onCardSaved,
   mode = 'profile',
 }: DonorCardSectionProps) {
   const router = useRouter()
-  const effectiveStatus = getEffectiveDonorCardStatus(card)
-  const isInlineRequest = mode === 'inline-request'
+  const isOnboarding = mode === 'onboarding'
+  const verification = getDonorVerification(
+    {
+      verification_status: profileVerificationStatus,
+      verification_grace_until: profileGraceUntil,
+    },
+    card,
+  )
 
-  const [replacing, setReplacing] = useState(!card)
+  const [replacing, setReplacing] = useState(!card || isOnboarding)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [cardNumber, setCardNumber] = useState(card?.card_number ?? '')
@@ -83,14 +93,23 @@ export function DonorCardSection({
       }
 
       setSelectedFile(null)
-      setReplacing(false)
-      setSuccessMsg('Donor card saved cleanly and queued for admin review.')
       onCardSaved?.(json.card, json.signedUrl ?? null)
+
+      if (isOnboarding) {
+        router.push('/dashboard?card=uploaded')
+        router.refresh()
+        return
+      }
+
+      setReplacing(false)
+      setSuccessMsg('Donor card saved cleanly and queued for administrator verification.')
       router.refresh()
     } catch {
       setError('Network error while uploading donor card. Please try again.')
     } finally {
-      setSubmitting(false)
+      if (!isOnboarding) {
+        setSubmitting(false)
+      }
     }
   }
 
@@ -131,7 +150,7 @@ export function DonorCardSection({
         />
       </div>
 
-      {/* Consent Notice (Placeholder copy for DPO/lawyer review) */}
+      {/* Consent Notice (PLACEHOLDER wording for DPO/lawyer review) */}
       <div className="rounded-lg border border-border bg-background p-3.5 text-xs text-muted">
         <p className="inline-flex items-center gap-1.5 font-semibold text-foreground">
           <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -147,21 +166,21 @@ export function DonorCardSection({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          type={isInlineRequest ? 'button' : 'submit'}
-          onClick={isInlineRequest ? () => void handleUpload() : undefined}
+          type="submit"
           loading={submitting}
           disabled={submitting || !selectedFile}
-          size="md"
+          size={isOnboarding ? 'lg' : 'md'}
+          className={isOnboarding ? 'w-full' : undefined}
         >
           {submitting
-            ? 'Uploading card...'
-            : isInlineRequest
-              ? 'Save donor card & continue request'
+            ? 'Uploading donor card...'
+            : isOnboarding
+              ? 'Submit card & continue to dashboard'
               : card
                 ? 'Save replacement card'
                 : 'Upload donor card'}
         </Button>
-        {card && replacing && (
+        {!isOnboarding && card && replacing && (
           <Button
             type="button"
             variant="outline"
@@ -180,53 +199,64 @@ export function DonorCardSection({
     </div>
   )
 
-  if (isInlineRequest) {
+  if (isOnboarding) {
     return (
-      <div className="space-y-4 rounded-lg border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <SectionLabel>One-time donor verification</SectionLabel>
-            <h3 className="mt-1 text-base font-bold tracking-tight text-foreground">
-              Add your donor card (one time)
-            </h3>
-            <p className="mt-1 text-xs text-muted">
-              Save your donor card to your profile now — your request details below stay untouched, and you will not need to upload again for future requests.
-            </p>
-          </div>
-          <StatusBadge status={effectiveStatus} />
-        </div>
-
+      <form onSubmit={handleUpload} className="space-y-5">
         {uploaderBlock}
-      </div>
+      </form>
     )
   }
 
   return (
-    <Card id="donor-card" className="animate-fade-up space-y-5 scroll-mt-24" padding="lg">
+    <Card id="donor-verification" className="animate-fade-up space-y-5 scroll-mt-24" padding="lg">
       <CardHeader>
         <div>
           <SectionLabel tone="secondary">Donor verification</SectionLabel>
           <CardTitle className="mt-1 flex items-center gap-2 text-2xl">
             <CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />
-            <span>Donor card</span>
+            <span>Verification &amp; donor card</span>
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Only you can view and replace your card. Administrators see it only during verification review.
+            Only you can view, replace, or remove your card. Administrators inspect it solely during verification review.
           </p>
         </div>
-        <StatusBadge status={effectiveStatus} />
+        <StatusBadge status={verification.status} />
       </CardHeader>
 
-      {effectiveStatus === 'expired' && (
-        <AlertBanner variant="error">
-          Expired, please upload a new card. Expired cards are treated as unverified for new blood requests.
+      {verification.status === 'pending' && (
+        <AlertBanner variant="info">
+          Verification pending: an administrator is reviewing your donor card. You will gain full request access as soon as it is approved.
         </AlertBanner>
       )}
 
-      {effectiveStatus === 'rejected' && (
+      {verification.status === 'expired' && (
+        <AlertBanner variant="error">
+          Your donor card expired, please upload a new one. Blood request access is paused until your new card is reviewed.
+        </AlertBanner>
+      )}
+
+      {verification.status === 'expiring_soon' && (
+        <AlertBanner variant="info">
+          Your donor verification expires in {verification.daysRemaining} day
+          {verification.daysRemaining === 1 ? '' : 's'} ({verification.effectiveExpiryYmd}). Renew now to keep uninterrupted request access.
+        </AlertBanner>
+      )}
+
+      {verification.isGraceActive && !card && (
+        <AlertBanner variant="info">
+          Existing donor grace period active until{' '}
+          <span className="font-mono font-semibold">
+            {verification.effectiveExpiryYmd}
+          </span>
+          . Upload a photo of your donor card before this deadline to remain verified.
+        </AlertBanner>
+      )}
+
+      {verification.status === 'rejected' && (
         <AlertBanner variant="error">
           Your donor card was rejected
-          {card?.rejection_reason ? `: ${card.rejection_reason}` : '.'} Please upload a clearer replacement photo.
+          {verification.rejectionReason ? `: ${verification.rejectionReason}` : '.'}{' '}
+          Please upload a clearer replacement photo.
         </AlertBanner>
       )}
 
@@ -242,9 +272,9 @@ export function DonorCardSection({
           <div className="flex flex-col justify-between gap-4 md:col-span-6">
             <dl className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <dt className="text-muted">Card status</dt>
+                <dt className="text-muted">Verification</dt>
                 <dd className="mt-1">
-                  <StatusBadge status={effectiveStatus} />
+                  <StatusBadge status={verification.status} />
                 </dd>
               </div>
               <div>
@@ -260,9 +290,11 @@ export function DonorCardSection({
                 </dd>
               </div>
               <div>
-                <dt className="text-muted">Expiry date</dt>
+                <dt className="text-muted">
+                  {card.expires_on ? 'Card expires' : 'Re-verify by'}
+                </dt>
                 <dd className="mt-1 font-mono text-foreground">
-                  {card.expires_on || '—'}
+                  {verification.effectiveExpiryYmd || '—'}
                 </dd>
               </div>
             </dl>
@@ -270,7 +302,13 @@ export function DonorCardSection({
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
               <Button
                 type="button"
-                variant="outline"
+                variant={
+                  verification.status === 'expiring_soon' ||
+                  verification.status === 'expired' ||
+                  verification.status === 'rejected'
+                    ? 'primary'
+                    : 'outline'
+                }
                 size="sm"
                 leftIcon={<RefreshCw />}
                 onClick={() => {
@@ -279,7 +317,11 @@ export function DonorCardSection({
                   setSuccessMsg(null)
                 }}
               >
-                Replace card
+                {verification.status === 'expiring_soon'
+                  ? 'Renew now'
+                  : verification.status === 'rejected' || verification.status === 'expired'
+                    ? 'Upload a new card'
+                    : 'Replace card'}
               </Button>
 
               {!confirmDelete ? (
@@ -294,19 +336,24 @@ export function DonorCardSection({
                   Remove card
                 </Button>
               ) : (
-                <form action={deleteDonorCard} className="flex flex-wrap items-center gap-2">
-                  <SubmitButton variant="critical" size="sm" pendingText="Removing...">
-                    Confirm remove
-                  </SubmitButton>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setConfirmDelete(false)}
-                  >
-                    Cancel
-                  </Button>
-                </form>
+                <div className="w-full rounded-lg border border-critical/25 bg-critical/[0.04] p-3 text-xs">
+                  <p className="font-medium text-foreground">
+                    Remove your donor card? This deletes the file and returns your account to unverified/limited access until you upload a new card.
+                  </p>
+                  <form action={deleteDonorCard} className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <SubmitButton variant="critical" size="sm" pendingText="Removing...">
+                      Confirm remove
+                    </SubmitButton>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setConfirmDelete(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </form>
+                </div>
               )}
             </div>
           </div>

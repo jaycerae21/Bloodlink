@@ -14,8 +14,9 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import {
-  getEffectiveDonorCardStatus,
-  type EffectiveDonorCardStatus,
+  getDonorVerification,
+  type DonorCardDbStatus,
+  type DonorVerificationResult,
 } from '@/lib/donor-cards'
 
 const statusOptions = ['all', 'pending', 'approved', 'rejected', 'fulfilled'] as const
@@ -37,21 +38,50 @@ export default async function AdminRequestsPage({
     .from('blood_requests')
     .select('*')
     .order('created_at', { ascending: false })
-  const [{ data: requests, error }, { data: cardStatusRows }] = await Promise.all([
-    selectedStatus === 'all' ? baseQuery : baseQuery.eq('status', selectedStatus),
-    supabase
-      .from('donor_card_status_summary')
-      .select('donor_id, status, expires_on'),
-  ])
+  const { data: requests, error } =
+    selectedStatus === 'all' ? await baseQuery : await baseQuery.eq('status', selectedStatus)
 
-  const cardStatusMap = new Map<string, EffectiveDonorCardStatus>()
-  for (const row of cardStatusRows ?? []) {
-    cardStatusMap.set(
-      row.donor_id as string,
-      getEffectiveDonorCardStatus({
-        status: row.status as 'pending' | 'approved' | 'rejected',
-        expires_on: (row.expires_on as string | null) ?? null,
-      }),
+  const requesterIds = Array.from(
+    new Set((requests ?? []).map((r) => r.requester_id).filter(Boolean)),
+  )
+
+  const [{ data: requesterProfiles }, { data: cardStatusRows }] =
+    requesterIds.length > 0
+      ? await Promise.all([
+          supabase
+            .from('profiles')
+            .select('id, verification_status, verification_grace_until')
+            .in('id', requesterIds),
+          supabase
+            .from('donor_card_status_summary')
+            .select('donor_id, status, expires_on, verified_until')
+            .in('donor_id', requesterIds),
+        ])
+      : [{ data: [] }, { data: [] }]
+
+  const profileById = new Map(
+    (requesterProfiles ?? []).map((p) => [p.id as string, p]),
+  )
+  const cardByDonor = new Map(
+    (cardStatusRows ?? []).map((c) => [c.donor_id as string, c]),
+  )
+
+  const verificationByRequester = new Map<string, DonorVerificationResult>()
+  for (const id of requesterIds) {
+    const profileRow = profileById.get(id) ?? null
+    const cardRow = cardByDonor.get(id)
+    verificationByRequester.set(
+      id,
+      getDonorVerification(
+        profileRow,
+        cardRow
+          ? {
+              status: cardRow.status as DonorCardDbStatus,
+              expires_on: (cardRow.expires_on as string | null) ?? null,
+              verified_until: (cardRow.verified_until as string | null) ?? null,
+            }
+          : null,
+      ),
     )
   }
 
@@ -129,7 +159,15 @@ export default async function AdminRequestsPage({
         <>
           {/* Mobile stacked cards */}
           <div className="space-y-3 md:hidden">
-            {requests.map((request) => (
+            {requests.map((request) => {
+              const verification = verificationByRequester.get(request.requester_id)
+              const verStatus = verification?.status ?? 'unverified'
+              const flaggedLapsed =
+                verStatus === 'expired' ||
+                verStatus === 'unverified' ||
+                verStatus === 'rejected'
+
+              return (
               <Card key={request.id} padding="sm" className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -167,19 +205,20 @@ export default async function AdminRequestsPage({
                       <StatusBadge status={request.urgency} />
                     </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-muted">Donor card</p>
+                  <div className="col-span-2 min-w-0">
+                    <p className="text-muted">Requester verification</p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <StatusBadge
-                        status={cardStatusMap.get(request.requester_id) ?? 'none'}
-                      />
+                      <StatusBadge status={verStatus} />
+                      {flaggedLapsed && (
+                        <Badge variant="urgent">Lapsed after request</Badge>
+                      )}
                       <NavLink
                         href={`/admin/donors?reviewCard=${encodeURIComponent(request.requester_id)}`}
                         label="Review donor card"
                         showLoaderInSlot={false}
                         className="text-xs font-medium text-secondary hover:underline"
                       >
-                        Review
+                        Review card
                       </NavLink>
                     </div>
                   </div>
@@ -211,7 +250,8 @@ export default async function AdminRequestsPage({
                   </SubmitButton>
                 </form>
               </Card>
-            ))}
+              )
+            })}
           </div>
 
           {/* Desktop table */}
@@ -220,7 +260,7 @@ export default async function AdminRequestsPage({
               <tr>
                 <th className="px-4 py-3.5">Patient</th>
                 <th className="px-4 py-3.5">Requester</th>
-                <th className="px-4 py-3.5">Donor card</th>
+                <th className="px-4 py-3.5">Verification</th>
                 <th className="px-4 py-3.5">Blood type</th>
                 <th className="px-4 py-3.5 text-right">Units</th>
                 <th className="px-4 py-3.5">Urgency</th>
@@ -230,7 +270,15 @@ export default async function AdminRequestsPage({
               </tr>
             </DataTableHead>
             <DataTableBody>
-              {requests.map((request) => (
+              {requests.map((request) => {
+                const verification = verificationByRequester.get(request.requester_id)
+                const verStatus = verification?.status ?? 'unverified'
+                const flaggedLapsed =
+                  verStatus === 'expired' ||
+                  verStatus === 'unverified' ||
+                  verStatus === 'rejected'
+
+                return (
                 <tr
                   key={request.id}
                   className="transition-colors hover:bg-background/60"
@@ -245,9 +293,10 @@ export default async function AdminRequestsPage({
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex flex-col items-start gap-1">
-                      <StatusBadge
-                        status={cardStatusMap.get(request.requester_id) ?? 'none'}
-                      />
+                      <StatusBadge status={verStatus} />
+                      {flaggedLapsed && (
+                        <Badge variant="urgent">Lapsed</Badge>
+                      )}
                       <NavLink
                         href={`/admin/donors?reviewCard=${encodeURIComponent(request.requester_id)}`}
                         label="Review donor card"
@@ -297,7 +346,8 @@ export default async function AdminRequestsPage({
                     </form>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </DataTableBody>
           </DataTable>
         </>

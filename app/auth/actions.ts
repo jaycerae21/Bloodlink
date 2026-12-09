@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { requireAdmin, requireConsentedDonor, requireUser } from '@/lib/auth'
+import { requireAdmin, requireConsentedDonor, requireConsentedUser, requireUser } from '@/lib/auth'
 import {
   CONSENT_POLICY_VERSION,
   DONOR_CARD_BUCKET,
@@ -12,7 +12,8 @@ import {
   SMS_OPT_OUT_FOOTER,
 } from '@/lib/constants'
 import {
-  evaluateRequestEligibilityWithCard,
+  evaluateRequestEligibility,
+  getDonorVerification,
   isVerifiedDonorCardRequired,
 } from '@/lib/donor-cards'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
@@ -21,6 +22,8 @@ import {
   isAdminMfaRequired,
   isAdminProfile,
   needsAdminMfaChallenge,
+  resolvePostLoginDestination,
+  resolveProfileRole,
 } from '@/lib/roles'
 import { isTwilioConfigured, sendTwilioSms } from '@/lib/twilio'
 import {
@@ -123,35 +126,45 @@ export async function login(formData: FormData) {
 
   revalidatePath('/', 'layout')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', data.user.id)
-    .maybeSingle()
+  const [{ data: profile }, { data: consentRecord }, { data: activeCard }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select('role, verification_status, verification_grace_until')
+        .eq('id', data.user.id)
+        .maybeSingle(),
+      supabase
+        .from('consent_records')
+        .select('id')
+        .eq('user_id', data.user.id)
+        .eq('policy_version', CONSENT_POLICY_VERSION)
+        .maybeSingle(),
+      supabase
+        .from('donor_cards')
+        .select('status, expires_on, verified_until')
+        .eq('donor_id', data.user.id)
+        .is('superseded_at', null)
+        .maybeSingle(),
+    ])
 
-  if (isAdminProfile(profile)) {
-    if (isAdminMfaRequired()) {
-      const { data: aalData } =
-        await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-      if (needsAdminMfaChallenge(aalData, true)) {
-        redirect('/admin/mfa')
-      }
-    }
-    redirect('/admin')
+  const role = resolveProfileRole(profile)
+  let needsMfa = false
+  if (role === 'admin' && isAdminMfaRequired()) {
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    needsMfa = needsAdminMfaChallenge(aalData, true)
   }
 
-  const { data: consentRecord } = await supabase
-    .from('consent_records')
-    .select('id')
-    .eq('user_id', data.user.id)
-    .eq('policy_version', CONSENT_POLICY_VERSION)
-    .maybeSingle()
-
-  if (!consentRecord) {
-    redirect('/onboarding')
-  }
-
-  redirect('/dashboard')
+  const verification = getDonorVerification(profile, activeCard ?? null)
+  redirect(
+    resolvePostLoginDestination({
+      role,
+      needsMfaChallenge: needsMfa,
+      hasConsent: Boolean(consentRecord),
+      hasActiveCard: verification.hasActiveCard,
+      isGraceActive: verification.isGraceActive,
+    }),
+  )
 }
 
 export async function adminLogin(formData: FormData) {
@@ -262,7 +275,7 @@ export async function completeOnboarding(formData: FormData) {
         id: user.id,
         ...allowedProfileFields,
         role: 'donor',
-        verification_status: 'pending',
+        verification_status: 'unverified',
         donor_status: 'active',
         consent: false,
       })
@@ -293,16 +306,31 @@ export async function completeOnboarding(formData: FormData) {
     )
   }
 
+  const { data: activeCard } = await supabase
+    .from('donor_cards')
+    .select('status, expires_on, verified_until')
+    .eq('donor_id', user.id)
+    .is('superseded_at', null)
+    .maybeSingle()
+
+  const verification = getDonorVerification(profile, activeCard ?? null)
+
+  revalidatePath('/onboarding')
   revalidatePath('/dashboard')
   revalidatePath('/admin')
   revalidatePath('/admin/donors')
   revalidatePath('/admin/map')
   revalidatePath('/admin/sms')
-  redirect('/dashboard')
+
+  if (verification.hasActiveCard || verification.isGraceActive) {
+    redirect('/dashboard')
+  }
+
+  redirect('/onboarding?step=2')
 }
 
 export async function submitBloodRequest(formData: FormData) {
-  const { supabase, user, profile } = await requireConsentedDonor()
+  const { supabase, user, profile, verification } = await requireConsentedDonor()
 
   const parsed = bloodRequestSchema.safeParse({
     requester_name: formData.get('requester_name'),
@@ -316,7 +344,7 @@ export async function submitBloodRequest(formData: FormData) {
 
   if (!parsed.success) {
     redirect(
-      `/dashboard?error=${encodeURIComponent(
+      `/dashboard?tab=request&error=${encodeURIComponent(
         firstZodError(parsed.error.issues, 'Please check your blood request details.'),
       )}`,
     )
@@ -325,44 +353,37 @@ export async function submitBloodRequest(formData: FormData) {
   const requesterBarangay = profile.barangay?.trim()
   if (!requesterBarangay) {
     redirect(
-      '/dashboard?error=Your donor profile is missing a barangay. Please complete your profile before requesting blood.',
+      '/dashboard?tab=request&error=Your donor profile is missing a barangay. Please complete your profile before requesting blood.',
     )
   }
 
-  // Enforce donor card eligibility and open/daily request caps on the server.
-  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-  const [{ data: activeCard }, { count: openCount }, { count: dailyCount }] =
-    await Promise.all([
-      supabase
-        .from('donor_cards')
-        .select('id, status, expires_on, rejection_reason')
-        .eq('donor_id', user.id)
-        .is('superseded_at', null)
-        .maybeSingle(),
-      supabase
-        .from('blood_requests')
-        .select('id', { count: 'exact', head: true })
-        .eq('requester_id', user.id)
-        .eq('status', 'pending'),
-      supabase
-        .from('blood_requests')
-        .select('id', { count: 'exact', head: true })
-        .eq('requester_id', user.id)
-        .gte('created_at', oneDayAgo),
-    ])
-
-  const eligibility = evaluateRequestEligibilityWithCard(
-    activeCard,
+  // Enforce verified-donor eligibility and open/daily request caps on the server.
+  const eligibility = evaluateRequestEligibility(
+    verification,
     isVerifiedDonorCardRequired(),
   )
   if (!eligibility.allowed) {
     redirect(
       `/dashboard?tab=request&error=${encodeURIComponent(
         eligibility.reason ??
-          'A valid donor card is required before submitting a blood request.',
+          'Donor verification is required before submitting a blood request.',
       )}`,
     )
   }
+
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const [{ count: openCount }, { count: dailyCount }] = await Promise.all([
+    supabase
+      .from('blood_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('requester_id', user.id)
+      .eq('status', 'pending'),
+    supabase
+      .from('blood_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('requester_id', user.id)
+      .gte('created_at', oneDayAgo),
+  ])
 
   if ((openCount ?? 0) >= MAX_OPEN_PENDING_REQUESTS) {
     redirect(
@@ -509,9 +530,10 @@ export async function submitDataRequest(formData: FormData) {
 export async function updateDonorStatus(formData: FormData) {
   const { supabase, user } = await requireAdmin()
 
+  const rawVerification = formData.get('verification_status')
   const parsed = donorStatusSchema.safeParse({
     donor_id: formData.get('donor_id'),
-    verification_status: formData.get('verification_status'),
+    verification_status: rawVerification ? String(rawVerification) : undefined,
     donor_status: formData.get('donor_status'),
   })
 
@@ -521,19 +543,70 @@ export async function updateDonorStatus(formData: FormData) {
 
   const { donor_id, verification_status, donor_status } = parsed.data
 
-  const { data: existingDonor, error: fetchError } = await supabase
-    .from('profiles')
-    .select('verification_status, donor_status')
-    .eq('id', donor_id)
-    .maybeSingle()
+  const [{ data: existingDonor, error: fetchError }, { data: activeCard }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select('verification_status, donor_status')
+        .eq('id', donor_id)
+        .maybeSingle(),
+      supabase
+        .from('donor_cards')
+        .select('id, status')
+        .eq('donor_id', donor_id)
+        .is('superseded_at', null)
+        .maybeSingle(),
+    ])
 
   if (fetchError || !existingDonor) {
     redirect('/admin/donors?error=Donor profile not found.')
   }
 
+  let nextVerification = existingDonor.verification_status
+
+  // Keep manual verification changes aligned with donor_cards single-source-of-truth rules.
+  if (verification_status && verification_status !== existingDonor.verification_status) {
+    if (verification_status === 'approved' && !activeCard) {
+      redirect(
+        '/admin/donors?error=Upload and review a donor card before approving donor verification.',
+      )
+    }
+
+    if (
+      activeCard &&
+      (verification_status === 'approved' || verification_status === 'rejected')
+    ) {
+      const { error: rpcError } = await supabase.rpc('review_donor_card', {
+        p_donor_id: donor_id,
+        p_card_id: activeCard.id,
+        p_decision: verification_status,
+        p_rejection_reason:
+          verification_status === 'rejected'
+            ? 'Marked rejected by administrator.'
+            : null,
+        p_card_number: null,
+        p_expires_on: null,
+        p_update_card_meta: false,
+      })
+
+      if (rpcError) {
+        console.error('[updateDonorStatus] review_donor_card RPC failed:', rpcError.message)
+        redirect('/admin/donors?error=Could not synchronize verification decision.')
+      }
+      nextVerification = verification_status
+    } else {
+      nextVerification = verification_status
+    }
+  }
+
   const { error } = await supabase
     .from('profiles')
-    .update({ verification_status, donor_status })
+    .update({
+      donor_status,
+      ...(nextVerification !== existingDonor.verification_status
+        ? { verification_status: nextVerification }
+        : {}),
+    })
     .eq('id', donor_id)
 
   if (error) {
@@ -542,7 +615,7 @@ export async function updateDonorStatus(formData: FormData) {
   }
 
   const oldStatus = `${existingDonor.verification_status}/${existingDonor.donor_status}`
-  const newStatus = `${verification_status}/${donor_status}`
+  const newStatus = `${nextVerification}/${donor_status}`
 
   const { error: auditError } = await supabase.from('admin_audit_log').insert({
     admin_id: user.id,
@@ -561,6 +634,8 @@ export async function updateDonorStatus(formData: FormData) {
   revalidatePath('/admin/donors')
   revalidatePath(`/admin/donors/${donor_id}`)
   revalidatePath('/admin/map')
+  revalidatePath('/admin/sms')
+  revalidatePath('/dashboard')
   redirect('/admin/donors?updated=1')
 }
 
@@ -615,11 +690,19 @@ export async function sendDonorSms(formData: FormData) {
     )
   }
 
-  const { data: donors, error: donorError } = await supabase
-    .from('profiles')
-    .select('id, contact_number, consent, sms_opt_out')
-    .in('id', parsed.data.donor_ids)
-    .eq('role', 'donor')
+  const [{ data: donors, error: donorError }, { data: cardRows }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, contact_number, consent, sms_opt_out, verification_status, verification_grace_until')
+        .in('id', parsed.data.donor_ids)
+        .eq('role', 'donor'),
+      supabase
+        .from('donor_cards')
+        .select('donor_id, status, expires_on, verified_until')
+        .in('donor_id', parsed.data.donor_ids)
+        .is('superseded_at', null),
+    ])
 
   if (donorError || !donors?.length) {
     if (donorError) console.error('[sendDonorSms] Donor query failed:', donorError.message)
@@ -633,11 +716,15 @@ export async function sendDonorSms(formData: FormData) {
     .eq('policy_version', CONSENT_POLICY_VERSION)
 
   const consentedSet = new Set((consentRows ?? []).map((row) => row.user_id))
+  const cardByDonor = new Map(
+    (cardRows ?? []).map((row) => [row.donor_id as string, row]),
+  )
   const fullMessage = `${parsed.data.message}${SMS_OPT_OUT_FOOTER}`
 
   let sentCount = 0
   let skippedOptOut = 0
   let skippedNoConsent = 0
+  let skippedUnverified = 0
   let failedCount = 0
 
   for (const donor of donors) {
@@ -659,6 +746,21 @@ export async function sendDonorSms(formData: FormData) {
         recipient_donor_id: donor.id,
         sms_type: 'custom',
         status: 'skipped_opt_out',
+      })
+      continue
+    }
+
+    const verification = getDonorVerification(
+      donor,
+      cardByDonor.get(donor.id) ?? null,
+    )
+    if (!verification.isVerified) {
+      skippedUnverified += 1
+      await supabase.from('sms_logs').insert({
+        admin_id: user.id,
+        recipient_donor_id: donor.id,
+        sms_type: 'custom',
+        status: 'skipped_unverified',
       })
       continue
     }
@@ -704,11 +806,12 @@ export async function sendDonorSms(formData: FormData) {
     redirectToSms(
       primaryDonorId,
       'error',
-      `No messages were sent (opted out: ${skippedOptOut}, unconsented: ${skippedNoConsent}, failed: ${failedCount}).`,
+      `No messages were sent (unverified/expired: ${skippedUnverified}, opted out: ${skippedOptOut}, unconsented: ${skippedNoConsent}, failed: ${failedCount}).`,
     )
   }
 
   const summaryParts = [`Sent ${sentCount} SMS message(s)`]
+  if (skippedUnverified > 0) summaryParts.push(`${skippedUnverified} unverified/expired`)
   if (skippedOptOut > 0) summaryParts.push(`${skippedOptOut} opted out`)
   if (skippedNoConsent > 0) summaryParts.push(`${skippedNoConsent} missing consent`)
   if (failedCount > 0) summaryParts.push(`${failedCount} failed`)
@@ -845,7 +948,7 @@ export async function updateBloodRequestStatus(formData: FormData) {
 }
 
 export async function uploadDonorCard(formData: FormData) {
-  const { supabase, user } = await requireConsentedDonor()
+  const { supabase, user } = await requireConsentedUser()
 
   const result = await processAndStoreDonorCard({
     supabase,
@@ -853,19 +956,28 @@ export async function uploadDonorCard(formData: FormData) {
     formData,
   })
 
+  const fromOnboarding = formData.get('source') === 'onboarding'
   if (!result.ok) {
-    redirect(`/dashboard?tab=profile&error=${encodeURIComponent(result.error)}`)
+    redirect(
+      fromOnboarding
+        ? `/onboarding?step=2&error=${encodeURIComponent(result.error)}`
+        : `/dashboard?tab=profile&error=${encodeURIComponent(result.error)}`,
+    )
   }
 
+  revalidatePath('/onboarding')
   revalidatePath('/dashboard')
+  revalidatePath('/admin')
   revalidatePath('/admin/donors')
   revalidatePath('/admin/requests')
   revalidatePath('/admin/reports')
-  redirect('/dashboard?tab=profile&card=uploaded')
+  revalidatePath('/admin/map')
+  revalidatePath('/admin/sms')
+  redirect(fromOnboarding ? '/dashboard?card=uploaded' : '/dashboard?tab=profile&card=uploaded')
 }
 
 export async function deleteDonorCard() {
-  const { supabase, user } = await requireConsentedDonor()
+  const { supabase, user } = await requireConsentedUser()
 
   const { data: activeCard, error: fetchError } = await supabase
     .from('donor_cards')
@@ -880,7 +992,7 @@ export async function deleteDonorCard() {
   }
 
   if (!activeCard) {
-    redirect('/dashboard?tab=profile')
+    redirect('/onboarding?step=2')
   }
 
   const { error: deleteError } = await supabase
@@ -903,20 +1015,26 @@ export async function deleteDonorCard() {
     }
   }
 
+  revalidatePath('/onboarding')
   revalidatePath('/dashboard')
+  revalidatePath('/admin')
   revalidatePath('/admin/donors')
   revalidatePath('/admin/requests')
   revalidatePath('/admin/reports')
-  redirect('/dashboard?tab=profile&card=removed')
+  revalidatePath('/admin/map')
+  revalidatePath('/admin/sms')
+  redirect('/onboarding?step=2&card=removed')
 }
 
 export async function reviewDonorCard(formData: FormData) {
-  const { supabase, user } = await requireAdmin()
+  const { supabase } = await requireAdmin()
 
   const parsed = donorCardReviewSchema.safeParse({
     donor_id: formData.get('donor_id'),
     card_id: formData.get('card_id'),
     decision: formData.get('decision'),
+    card_number: formData.get('card_number') ?? '',
+    expires_on: formData.get('expires_on') ?? '',
     rejection_reason: formData.get('rejection_reason') ?? '',
   })
 
@@ -928,59 +1046,51 @@ export async function reviewDonorCard(formData: FormData) {
     )
   }
 
-  const { donor_id, card_id, decision, rejection_reason } = parsed.data
+  const {
+    donor_id,
+    card_id,
+    decision,
+    card_number,
+    expires_on,
+    rejection_reason,
+  } = parsed.data
 
-  const { data: existingCard, error: fetchError } = await supabase
-    .from('donor_cards')
-    .select('id, status')
-    .eq('id', card_id)
-    .eq('donor_id', donor_id)
-    .is('superseded_at', null)
-    .maybeSingle()
+  const { error: rpcError } = await supabase.rpc('review_donor_card', {
+    p_donor_id: donor_id,
+    p_card_id: card_id,
+    p_decision: decision,
+    p_rejection_reason: decision === 'rejected' ? rejection_reason : null,
+    p_card_number: card_number || null,
+    p_expires_on: expires_on || null,
+    p_update_card_meta: true,
+  })
 
-  if (fetchError || !existingCard) {
-    redirect('/admin/donors?error=Active donor card not found.')
-  }
-
-  const reviewedAt = new Date().toISOString()
-
-  const { error: updateError } = await supabase
-    .from('donor_cards')
-    .update({
-      status: decision,
-      rejection_reason: decision === 'rejected' ? rejection_reason : null,
-      reviewed_by: user.id,
-      reviewed_at: reviewedAt,
-      updated_at: reviewedAt,
-    })
-    .eq('id', card_id)
-    .eq('donor_id', donor_id)
-    .is('superseded_at', null)
-
-  if (updateError) {
-    console.error('[reviewDonorCard] Update failed:', updateError.message)
+  if (rpcError) {
+    console.error('[reviewDonorCard] RPC failed:', rpcError.message)
     redirect('/admin/donors?error=Could not save donor card review.')
   }
 
-  const { error: auditError } = await supabase.from('admin_audit_log').insert({
-    admin_id: user.id,
-    action: decision === 'approved' ? 'approve_donor_card' : 'reject_donor_card',
-    target_type: 'donor_card',
-    target_id: card_id,
-    old_status: existingCard.status,
-    new_status: decision,
-  })
-
-  if (auditError) {
-    console.error('[reviewDonorCard] Audit log failed:', auditError.message)
-  }
+  const nextPendingRaw = String(formData.get('next_pending_donor_id') ?? '').trim()
+  const hasValidNextPending =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      nextPendingRaw,
+    )
 
   revalidatePath('/admin')
   revalidatePath('/admin/donors')
   revalidatePath(`/admin/donors/${donor_id}`)
   revalidatePath('/admin/requests')
   revalidatePath('/admin/reports')
+  revalidatePath('/admin/map')
+  revalidatePath('/admin/sms')
   revalidatePath('/dashboard')
+
+  if (hasValidNextPending) {
+    redirect(
+      `/admin/donors?cardUpdated=${decision}&reviewCard=${encodeURIComponent(nextPendingRaw)}`,
+    )
+  }
+
   redirect(`/admin/donors?cardUpdated=${decision}`)
 }
 

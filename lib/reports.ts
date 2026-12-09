@@ -307,15 +307,18 @@ export function buildReportAnalytics(
   }
   const donorVerificationMap = new Map<string, number>([
     ['approved', 0],
+    ['expiring_soon', 0],
     ['pending', 0],
     ['rejected', 0],
+    ['expired', 0],
+    ['unverified', 0],
   ])
 
   for (const donor of donors) {
     const bt = donor.blood_type?.trim() || 'Unknown'
     donorBloodMap.set(bt, (donorBloodMap.get(bt) ?? 0) + 1)
 
-    const vs = donor.verification_status?.trim() || 'pending'
+    const vs = donor.verification_status?.trim() || 'unverified'
     donorVerificationMap.set(vs, (donorVerificationMap.get(vs) ?? 0) + 1)
   }
 
@@ -323,12 +326,17 @@ export function buildReportAnalytics(
     .filter(([bloodType, count]) => bloodType !== 'Unknown' || count > 0)
     .map(([bloodType, count]) => ({ bloodType, count }))
 
-  const donorsByVerification = ['approved', 'pending', 'rejected'].map(
-    (status) => ({
-      status,
-      count: donorVerificationMap.get(status) ?? 0,
-    }),
-  )
+  const donorsByVerification = [
+    'approved',
+    'expiring_soon',
+    'pending',
+    'rejected',
+    'expired',
+    'unverified',
+  ].map((status) => ({
+    status,
+    count: donorVerificationMap.get(status) ?? 0,
+  }))
 
   return {
     totalRequests,

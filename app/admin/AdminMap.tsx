@@ -141,11 +141,11 @@ export default function AdminMap({
       <PageHeader
         eyebrow="Coverage map"
         title="Manolo Fortich donor coverage"
-        description="Inspect active donor counts per barangay. Click any marker, dropdown option, or barangay tile to pan and sync."
+        description="Inspect verified active donor counts per barangay. Click any marker, dropdown option, or barangay tile to pan and sync."
         actions={
           <StatusBadge
             status="active"
-            label={`${activeDonors.length} total active donors`}
+            label={`${activeDonors.length} verified active`}
           />
         }
       />

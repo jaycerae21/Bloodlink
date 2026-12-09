@@ -128,9 +128,7 @@ export const availabilitySchema = z.object({
 
 export const donorStatusSchema = z.object({
   donor_id: z.string().uuid('Invalid donor identifier.'),
-  verification_status: z.enum(VERIFICATION_STATUSES, {
-    error: 'Invalid verification status.',
-  }),
+  verification_status: z.enum(VERIFICATION_STATUSES).optional(),
   donor_status: z.enum(DONOR_STATUSES, {
     error: 'Invalid donor status.',
   }),
@@ -208,6 +206,13 @@ export const donorCardReviewSchema = z
     decision: z.enum(['approved', 'rejected'], {
       error: 'Select Approve or Reject.',
     }),
+    card_number: z
+      .string()
+      .trim()
+      .max(64, 'Card number must be 64 characters or fewer.')
+      .optional()
+      .default(''),
+    expires_on: optionalYmdSchema,
     rejection_reason: z
       .string()
       .trim()

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAdmin } from '@/lib/auth'
 import { DONOR_CARD_BUCKET } from '@/lib/constants'
-import { getEffectiveDonorCardStatus } from '@/lib/donor-cards'
+import { getDonorVerification } from '@/lib/donor-cards'
 
 const donorIdSchema = z.string().uuid()
 
@@ -20,20 +20,32 @@ export async function GET(request: NextRequest) {
 
   const donorId = parsedId.data
 
-  const [{ data: donor }, { data: card, error: cardError }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('id, full_name, email, contact_number, barangay, blood_type, availability, verification_status, donor_status')
-      .eq('id', donorId)
-      .eq('role', 'donor')
-      .maybeSingle(),
-    supabase
-      .from('donor_cards')
-      .select('id, donor_id, storage_path, status, card_number, issued_date, expires_on, rejection_reason, reviewed_at, created_at, updated_at')
-      .eq('donor_id', donorId)
-      .is('superseded_at', null)
-      .maybeSingle(),
-  ])
+  const [{ data: donor }, { data: card, error: cardError }, { data: pendingQueue }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select(
+          'id, full_name, email, contact_number, barangay, blood_type, availability, verification_status, verification_grace_until, donor_status',
+        )
+        .eq('id', donorId)
+        .eq('role', 'donor')
+        .maybeSingle(),
+      supabase
+        .from('donor_cards')
+        .select(
+          'id, donor_id, storage_path, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
+        )
+        .eq('donor_id', donorId)
+        .is('superseded_at', null)
+        .maybeSingle(),
+      supabase
+        .from('donor_cards')
+        .select('donor_id')
+        .eq('status', 'pending')
+        .is('superseded_at', null)
+        .order('created_at', { ascending: true })
+        .limit(25),
+    ])
 
   if (!donor) {
     return NextResponse.json(
@@ -50,13 +62,23 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  const pendingDonorIds = (pendingQueue ?? [])
+    .map((row) => row.donor_id as string)
+    .filter((id) => id !== donorId)
+  const nextPendingDonorId = pendingDonorIds[0] ?? null
+  const pendingQueueCount = (pendingQueue ?? []).length
+
+  const verification = getDonorVerification(donor, card ?? null)
+
   if (!card) {
     return NextResponse.json(
       {
         donor,
         card: null,
-        effectiveStatus: 'none',
+        verification,
         signedUrl: null,
+        nextPendingDonorId,
+        pendingQueueCount,
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } },
     )
@@ -78,8 +100,10 @@ export async function GET(request: NextRequest) {
     {
       donor,
       card: safeCard,
-      effectiveStatus: getEffectiveDonorCardStatus(card),
+      verification,
       signedUrl: signed?.signedUrl ?? null,
+      nextPendingDonorId,
+      pendingQueueCount,
     },
     { status: 200, headers: { 'Cache-Control': 'no-store' } },
   )
