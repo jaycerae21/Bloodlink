@@ -11,8 +11,12 @@ do $$
 declare
   target_email text := 'admin@example.com';
   target_user_id uuid;
+  target_full_name text;
 begin
-  select id into target_user_id
+  select
+    id,
+    coalesce(nullif(trim(raw_user_meta_data ->> 'full_name'), ''), 'BloodLink Administrator')
+  into target_user_id, target_full_name
   from auth.users
   where lower(email) = lower(target_email)
   limit 1;
@@ -21,11 +25,12 @@ begin
     raise exception 'No auth.users account found for email: %', target_email;
   end if;
 
-  insert into public.profiles (id, email, role, verification_status, donor_status)
-  values (target_user_id, target_email, 'admin', 'approved', 'active')
+  insert into public.profiles (id, email, full_name, role, verification_status, donor_status)
+  values (target_user_id, target_email, target_full_name, 'admin', 'approved', 'active')
   on conflict (id) do update
     set role = 'admin',
         verification_status = 'approved',
+        full_name = coalesce(nullif(trim(public.profiles.full_name), ''), excluded.full_name),
         updated_at = now();
 
   raise notice 'Promoted user % (%) to admin.', target_email, target_user_id;
