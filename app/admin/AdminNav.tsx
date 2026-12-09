@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Map,
   MessageSquare,
+  ShieldCheck,
   Users,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -19,6 +20,7 @@ const navItems = [
   { href: '/admin/donors', label: 'Signed-up donors', icon: Users, exact: false },
   { href: '/admin/sms', label: 'Send SMS', icon: MessageSquare, exact: false },
   { href: '/admin/map', label: 'Map', icon: Map, exact: false },
+  { href: '/admin/mfa', label: 'MFA security', icon: ShieldCheck, exact: false },
 ]
 
 export function AdminNav({ orientation = 'vertical' }: { orientation?: 'vertical' | 'horizontal' }) {

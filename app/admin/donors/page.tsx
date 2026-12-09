@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, MessageSquare, Users } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Eye, MessageSquare, Users } from 'lucide-react'
 import Link from 'next/link'
 import { updateDonorStatus } from '@/app/auth/actions'
 import { Badge, type BadgeVariant } from '@/components/ui/Badge'
@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
-import { createClient } from '@/utils/supabase/server'
+import { requireAdmin } from '@/lib/auth'
 
 function verificationVariant(status: string): BadgeVariant {
   if (status === 'approved') return 'approved'
@@ -27,12 +27,14 @@ export default async function AdminDonorsPage({
 }: {
   searchParams: Promise<{ error?: string; updated?: string }>
 }) {
+  const { supabase } = await requireAdmin()
   const params = await searchParams
-  const supabase = await createClient()
+
+  // Never select medical_condition_details in admin list queries; view it only on /admin/donors/[id].
   const { data: donors, error } = await supabase
     .from('profiles')
     .select(
-      'id, full_name, email, contact_number, blood_type, availability, barangay, role, verification_status, donor_status',
+      'id, full_name, email, contact_number, blood_type, availability, barangay, role, sms_opt_out, verification_status, donor_status',
     )
     .eq('role', 'donor')
     .order('created_at', { ascending: false })
@@ -46,7 +48,7 @@ export default async function AdminDonorsPage({
             Signed-up donors
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Verify donor eligibility, manage availability status, and send direct SMS notifications.
+            Verify donor eligibility, manage availability status, inspect single-donor details, and send direct SMS notifications.
           </p>
         </div>
         <Badge variant="neutral">{donors?.length ?? 0} total donors</Badge>
@@ -119,17 +121,26 @@ export default async function AdminDonorsPage({
                         {donor.contact_number ?? '—'}
                       </p>
                     </div>
-                    <div className="flex items-end justify-end">
-                      {donor.contact_number?.trim() ? (
+                    <div className="flex flex-wrap items-end justify-end gap-1.5">
+                      <Link
+                        href={`/admin/donors/${encodeURIComponent(donor.id)}`}
+                        className={buttonStyles({ variant: 'outline', size: 'sm' })}
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        Details
+                      </Link>
+                      {donor.contact_number?.trim() && !donor.sms_opt_out ? (
                         <Link
                           href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
                           className={buttonStyles({ variant: 'secondary', size: 'sm' })}
                         >
                           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                          Send SMS
+                          SMS
                         </Link>
                       ) : (
-                        <span className="text-xs text-muted">No number</span>
+                        <span className="text-xs text-muted">
+                          {donor.sms_opt_out ? 'Opted out' : 'No number'}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -180,8 +191,8 @@ export default async function AdminDonorsPage({
                     <th className="px-4 py-3.5">Barangay</th>
                     <th className="px-4 py-3.5">Contact</th>
                     <th className="px-4 py-3.5">Status</th>
-                    <th className="px-4 py-3.5">Send SMS</th>
-                    <th className="px-4 py-3.5">Verification & status</th>
+                    <th className="px-4 py-3.5">Actions</th>
+                    <th className="px-4 py-3.5">Verification &amp; status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -220,16 +231,27 @@ export default async function AdminDonorsPage({
                           </div>
                         </td>
                         <td className="px-4 py-3.5">
-                          {donor.contact_number?.trim() ? (
+                          <div className="flex flex-col items-start gap-1.5">
                             <Link
-                              href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
-                              className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                              href={`/admin/donors/${encodeURIComponent(donor.id)}`}
+                              className={buttonStyles({ variant: 'outline', size: 'sm' })}
                             >
-                              Send SMS
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              View
                             </Link>
-                          ) : (
-                            <span className="text-xs text-muted">No number</span>
-                          )}
+                            {donor.contact_number?.trim() && !donor.sms_opt_out ? (
+                              <Link
+                                href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
+                                className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                              >
+                                Send SMS
+                              </Link>
+                            ) : (
+                              <span className="text-xs text-muted">
+                                {donor.sms_opt_out ? 'SMS opted out' : 'No number'}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3.5">
                           <form action={updateDonorStatus} className="space-y-1.5">

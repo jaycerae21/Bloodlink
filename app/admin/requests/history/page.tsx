@@ -6,7 +6,7 @@ import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SectionLabel } from '@/components/ui/SectionLabel'
-import { createClient } from '@/utils/supabase/server'
+import { requireAdmin } from '@/lib/auth'
 
 const statusLabels = {
   approved: 'Approved',
@@ -27,7 +27,7 @@ export default async function RequestHistoryPage({
   searchParams: Promise<{ error?: string; updated?: string }>
 }) {
   const params = await searchParams
-  const supabase = await createClient()
+  const { supabase } = await requireAdmin()
   const { data: requests, error } = await supabase
     .from('blood_requests')
     .select('*')

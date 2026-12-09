@@ -350,18 +350,11 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                 </div>
               </div>
             </div>
-
-            <p className="mt-3 text-center text-xs text-muted lg:hidden">
-              Swipe left or right to switch between Log in and Sign up.
-            </p>
           </div>
 
-          <div className="mx-auto flex w-full max-w-md items-center justify-between border-t border-border pt-4 text-xs text-muted">
+          <div className="mx-auto flex w-full max-w-md items-center border-t border-border pt-4 text-xs text-muted">
             <Link href="/" className="font-medium text-secondary hover:underline">
               Back to home
-            </Link>
-            <Link href="/admin/login" className="font-medium text-secondary hover:underline">
-              Administrator login
             </Link>
           </div>
         </section>
