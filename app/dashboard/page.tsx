@@ -1,11 +1,8 @@
-import { AlertCircle, CheckCircle2 } from 'lucide-react'
-import Link from 'next/link'
-import { logout } from '@/app/auth/actions'
+import { Suspense } from 'react'
 import DonorDashboard, { type DonorTabId } from '@/app/dashboard/DonorDashboard'
-import { Badge } from '@/components/ui/Badge'
-import { SubmitButton } from '@/components/ui/Button'
-import { Logo } from '@/components/ui/Logo'
-import { SectionLabel } from '@/components/ui/SectionLabel'
+import { AlertBanner } from '@/components/ui/AlertBanner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireConsentedDonor } from '@/lib/auth'
 
 const validTabs: DonorTabId[] = [
@@ -68,64 +65,41 @@ export default async function DashboardPage({
     savedBloodType && savedBloodType !== 'Not set' ? savedBloodType : 'Unknown'
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="inline-flex items-center">
-              <Logo variant="full" size="sm" priority />
-            </Link>
-            <span className="hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
-            <div className="hidden sm:block">
-              <SectionLabel>Donor portal</SectionLabel>
-              <p className="text-sm font-semibold text-foreground">Donor Dashboard</p>
-            </div>
+    <section className="space-y-6">
+      <PageHeader
+        eyebrow="Donor portal"
+        title="Donor Dashboard"
+        description="Manage your availability, track submitted blood requests, and review Manolo Fortich donation venues."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={profile.donor_status} />
+            <StatusBadge
+              status={profile.verification_status}
+              label={`Verification: ${profile.verification_status}`}
+            />
           </div>
+        }
+      />
 
-          <div className="flex items-center gap-3">
-            <Badge variant="neutral" className="hidden sm:inline-flex">
-              {user.email}
-            </Badge>
-            <form action={logout}>
-              <SubmitButton size="sm" pendingText="Logging out...">
-                Log out
-              </SubmitButton>
-            </form>
-          </div>
-        </div>
-      </header>
+      {params.error && (
+        <AlertBanner variant="error">Request failed: {params.error}</AlertBanner>
+      )}
+      {params.request === 'success' && (
+        <AlertBanner variant="success">
+          Request sent to the admin successfully.
+        </AlertBanner>
+      )}
+      {params.profile === 'updated' && (
+        <AlertBanner variant="success">Your donor settings were updated.</AlertBanner>
+      )}
+      {params.data_request === 'submitted' && (
+        <AlertBanner variant="success">
+          Your data privacy request has been logged for review.
+        </AlertBanner>
+      )}
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {params.error && (
-          <div
-            role="alert"
-            className="mb-5 flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Request failed: {params.error}</span>
-          </div>
-        )}
-        {params.request === 'success' && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Request sent to the admin successfully.</span>
-          </div>
-        )}
-        {params.profile === 'updated' && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Your donor settings were updated.</span>
-          </div>
-        )}
-        {params.data_request === 'submitted' && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Your data privacy request has been logged for review.</span>
-          </div>
-        )}
-
+      <Suspense fallback={null}>
         <DonorDashboard
-          email={user.email ?? 'donor@example.com'}
           initialTab={initialTab}
           profile={{
             full_name: userFullName,
@@ -146,7 +120,7 @@ export default async function DashboardPage({
           myDataRequests={myDataRequests ?? []}
           profileLoadError={profileLoadError?.message ?? null}
         />
-      </main>
-    </div>
+      </Suspense>
+    </section>
   )
 }

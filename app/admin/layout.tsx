@@ -1,94 +1,38 @@
-import Link from 'next/link'
-import { AdminNav } from '@/app/admin/AdminNav'
-import { logout } from '@/app/auth/actions'
-import { Badge } from '@/components/ui/Badge'
-import { SubmitButton } from '@/components/ui/Button'
-import { Logo } from '@/components/ui/Logo'
-import { SectionLabel } from '@/components/ui/SectionLabel'
+import { AppShell } from '@/components/ui/AppShell'
+import type { SidebarNavItem } from '@/components/ui/Sidebar'
 import { requireAdmin } from '@/lib/auth'
+
+const adminNavItems: SidebarNavItem[] = [
+  { id: 'admin-overview', href: '/admin', label: 'Overview', icon: 'overview', exact: true },
+  { id: 'admin-requests', href: '/admin/requests', label: 'Blood requests', icon: 'requests', exact: true },
+  { id: 'admin-history', href: '/admin/requests/history', label: 'Request history', icon: 'history' },
+  { id: 'admin-donors', href: '/admin/donors', label: 'Signed-up donors', icon: 'donors' },
+  { id: 'admin-sms', href: '/admin/sms', label: 'Send SMS', icon: 'sms' },
+  { id: 'admin-map', href: '/admin/map', label: 'Map', icon: 'map' },
+  { id: 'admin-mfa', href: '/admin/mfa', label: 'MFA security', icon: 'mfa' },
+]
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  // Layout performs role check; /admin/mfa handles AAL2 step-up via its own guard.
-  const { user } = await requireAdmin({ skipMfaCheck: true })
+  const { user, profile } = await requireAdmin({ skipMfaCheck: true })
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col lg:flex-row">
-        {/* Desktop Sidebar */}
-        <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
-          <div className="space-y-6">
-            <div className="border-b border-border pb-4">
-              <Link href="/admin" className="inline-flex items-center">
-                <Logo variant="full" size="sm" priority />
-              </Link>
-              <SectionLabel className="mt-3">Admin console</SectionLabel>
-            </div>
-
-            <AdminNav orientation="vertical" />
-          </div>
-
-          <div className="space-y-3 border-t border-border pt-4">
-            <div className="space-y-1">
-              <Badge variant="secondary">Administrator</Badge>
-              <p className="truncate text-xs text-muted">{user.email}</p>
-            </div>
-            <form action={logout}>
-              <SubmitButton
-                variant="outline"
-                size="sm"
-                className="w-full"
-                pendingText="Logging out..."
-              >
-                Log out
-              </SubmitButton>
-            </form>
-          </div>
-        </aside>
-
-        {/* Main Column */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top Header */}
-          <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-xs">
-            <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-              <div className="flex items-center gap-3">
-                <Link href="/admin" className="inline-flex items-center lg:hidden">
-                  <Logo variant="full" size="sm" priority />
-                </Link>
-                <div className="hidden lg:block">
-                  <SectionLabel>Manolo Fortich Operations</SectionLabel>
-                  <p className="text-sm font-semibold text-foreground">
-                    Blood Donor System
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Badge variant="neutral" className="hidden sm:inline-flex">
-                  {user.email}
-                </Badge>
-                <form action={logout} className="lg:hidden">
-                  <SubmitButton size="sm" pendingText="Logging out...">
-                    Log out
-                  </SubmitButton>
-                </form>
-              </div>
-            </div>
-
-            {/* Mobile horizontal nav */}
-            <div className="border-t border-border px-4 py-2 lg:hidden">
-              <AdminNav orientation="horizontal" />
-            </div>
-          </header>
-
-          <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-            {children}
-          </main>
-        </div>
-      </div>
-    </div>
+    <AppShell
+      homeHref="/admin"
+      areaTitle="Admin Console"
+      navLabel="Admin sections"
+      items={adminNavItems}
+      user={{
+        name: profile.full_name ?? 'Administrator',
+        email: user.email ?? '',
+        roleLabel: 'Admin',
+        roleVariant: 'secondary',
+      }}
+    >
+      {children}
+    </AppShell>
   )
 }
