@@ -1,4 +1,4 @@
-import { ArrowLeft, MessageSquare, ShieldAlert } from 'lucide-react'
+import { ArrowLeft, CreditCard, MessageSquare, ShieldAlert } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { updateDonorStatus } from '@/app/auth/actions'
@@ -10,6 +10,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
+import { getDonorVerification } from '@/lib/donor-cards'
 
 export default async function AdminDonorDetailPage({
   params,
@@ -20,26 +21,35 @@ export default async function AdminDonorDetailPage({
   const { id } = await params
 
   // Sensitive medical_condition_details is loaded ONLY on this explicit single-donor detail view.
-  const [{ data: donor, error }, { data: smsHistory }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select(
-        'id, full_name, email, contact_number, barangay, blood_type, availability, role, consent, sms_opt_out, verification_status, donor_status, previous_donation_count, medical_condition_status, medical_condition_details, created_at',
-      )
-      .eq('id', id)
-      .eq('role', 'donor')
-      .maybeSingle(),
-    supabase
-      .from('sms_logs')
-      .select('id, sms_type, status, created_at')
-      .eq('recipient_donor_id', id)
-      .order('created_at', { ascending: false })
-      .limit(10),
-  ])
+  const [{ data: donor, error }, { data: activeCard }, { data: smsHistory }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select(
+          'id, full_name, email, contact_number, barangay, blood_type, availability, role, consent, sms_opt_out, verification_status, verification_grace_until, donor_status, previous_donation_count, medical_condition_status, medical_condition_details, created_at',
+        )
+        .eq('id', id)
+        .eq('role', 'donor')
+        .maybeSingle(),
+      supabase
+        .from('donor_cards')
+        .select('id, status, expires_on, verified_until, rejection_reason, card_number, issued_date, reviewed_at')
+        .eq('donor_id', id)
+        .is('superseded_at', null)
+        .maybeSingle(),
+      supabase
+        .from('sms_logs')
+        .select('id, sms_type, status, created_at')
+        .eq('recipient_donor_id', id)
+        .order('created_at', { ascending: false })
+        .limit(10),
+    ])
 
   if (error || !donor) {
     notFound()
   }
+
+  const verification = getDonorVerification(donor, activeCard ?? null)
 
   return (
     <section className="space-y-6">
@@ -53,7 +63,7 @@ export default async function AdminDonorDetailPage({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to directory
             </Link>
-            {donor.contact_number && !donor.sms_opt_out && (
+            {donor.contact_number && !donor.sms_opt_out && verification.isVerified && (
               <Link
                 href={`/admin/sms?donor=${encodeURIComponent(donor.id)}`}
                 className={buttonStyles({ variant: 'secondary', size: 'sm' })}
@@ -121,19 +131,49 @@ export default async function AdminDonorDetailPage({
         </Card>
 
         <div className="space-y-6 lg:col-span-5">
+          <Card className="space-y-4" padding="lg">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <SectionLabel>Verification workflow</SectionLabel>
+                <p className="mt-1 text-xs text-muted">
+                  Verification is managed via donor card review so profile status and card validity never disagree.
+                </p>
+              </div>
+              <StatusBadge status={verification.status} />
+            </div>
+
+            <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-background p-3 text-xs">
+              <div>
+                <dt className="text-muted">Card number</dt>
+                <dd className="mt-0.5 font-mono font-semibold text-foreground">
+                  {activeCard?.card_number || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Valid until</dt>
+                <dd className="mt-0.5 font-mono text-foreground">
+                  {verification.effectiveExpiryYmd || '—'}
+                </dd>
+              </div>
+            </dl>
+
+            <Link
+              href={`/admin/donors?reviewCard=${encodeURIComponent(donor.id)}`}
+              className={buttonStyles({
+                variant: verification.status === 'pending' ? 'primary' : 'outline',
+                size: 'sm',
+                className: 'w-full',
+              })}
+            >
+              <CreditCard className="h-4 w-4" aria-hidden="true" />
+              <span>Review donor card</span>
+            </Link>
+          </Card>
+
           <Card padding="lg">
-            <SectionLabel>Verification &amp; status</SectionLabel>
+            <SectionLabel>Donor availability status</SectionLabel>
             <form action={updateDonorStatus} className="mt-4 space-y-4">
               <input type="hidden" name="donor_id" value={donor.id} />
-              <Select
-                name="verification_status"
-                label="Verification status"
-                defaultValue={donor.verification_status ?? 'pending'}
-              >
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </Select>
               <Select
                 name="donor_status"
                 label="Donor status"
@@ -145,7 +185,7 @@ export default async function AdminDonorDetailPage({
                 <option value="deferred">Deferred</option>
               </Select>
               <SubmitButton className="w-full" pendingText="Saving status...">
-                Save status
+                Save donor status
               </SubmitButton>
             </form>
           </Card>
