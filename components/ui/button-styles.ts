@@ -37,7 +37,7 @@ export function buttonStyles({
   className?: string
 } = {}) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:pointer-events-none disabled:opacity-55 cursor-pointer',
+    'inline-flex items-center justify-center gap-2 rounded-lg font-medium leading-none transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:pointer-events-none disabled:opacity-55 cursor-pointer [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0',
     variantStyles[variant],
     sizeStyles[size],
     className,

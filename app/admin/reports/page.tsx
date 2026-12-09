@@ -232,17 +232,19 @@ export default async function AdminReportsPage({
             <a
               href={exportHref}
               className={buttonStyles({ variant: 'primary', size: 'sm' })}
+              aria-label="Export filtered report as CSV"
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Export CSV
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Export CSV</span>
             </a>
             <PrintReportButton />
             <Link
               href="/admin/requests"
               className={buttonStyles({ variant: 'outline', size: 'sm' })}
+              aria-label="Back to blood requests review queue"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Review queue
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="max-sm:hidden">Review queue</span>
             </Link>
           </div>
         }

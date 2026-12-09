@@ -14,17 +14,17 @@ export default function AdminDonorsLoading() {
 
       <SkeletonCard />
 
-      <div className="space-y-3 md:hidden">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
         {Array.from({ length: 4 }).map((_, idx) => (
           <SkeletonCard key={idx} />
         ))}
       </div>
 
-      <Card padding="none" className="hidden overflow-hidden md:block">
+      <Card padding="none" className="hidden overflow-hidden lg:block">
         <table className="min-w-full">
           <tbody>
             {Array.from({ length: 6 }).map((_, idx) => (
-              <SkeletonTableRow key={idx} columns={8} />
+              <SkeletonTableRow key={idx} columns={5} />
             ))}
           </tbody>
         </table>

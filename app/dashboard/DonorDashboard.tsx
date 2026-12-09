@@ -46,7 +46,7 @@ const DonorLeafletMap = dynamic(
     ssr: false,
     loading: () => (
       <SkeletonMap
-        heightClass="h-[280px] sm:h-[360px] lg:h-[420px]"
+        heightClass="h-[60dvh] min-h-[300px] max-h-[440px] lg:h-[440px] lg:max-h-none"
         label="Loading Manolo Fortich map..."
       />
     ),

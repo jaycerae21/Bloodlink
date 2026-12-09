@@ -34,7 +34,7 @@ export function Select({
           {label}
         </label>
       )}
-      <div className="relative">
+      <div className={cn('relative w-full', className)}>
         <select
           id={selectId}
           aria-invalid={error ? 'true' : undefined}
@@ -46,7 +46,6 @@ export function Select({
             error
               ? 'border-primary focus:border-primary focus:ring-primary/25'
               : 'border-border-strong',
-            className,
           )}
           {...props}
         >
