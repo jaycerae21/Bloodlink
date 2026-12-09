@@ -23,6 +23,7 @@ export default function DashboardLoading() {
         <SkeletonCard className="sm:col-span-2 lg:col-span-5" />
         <SkeletonCard className="lg:col-span-6" />
         <SkeletonCard className="lg:col-span-6" />
+        <SkeletonCard className="sm:col-span-2 lg:col-span-12" />
       </div>
     </section>
   )

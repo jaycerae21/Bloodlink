@@ -13,6 +13,10 @@ import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
+import {
+  getEffectiveDonorCardStatus,
+  type EffectiveDonorCardStatus,
+} from '@/lib/donor-cards'
 
 const statusOptions = ['all', 'pending', 'approved', 'rejected', 'fulfilled'] as const
 
@@ -33,10 +37,23 @@ export default async function AdminRequestsPage({
     .from('blood_requests')
     .select('*')
     .order('created_at', { ascending: false })
-  const { data: requests, error } =
-    selectedStatus === 'all'
-      ? await baseQuery
-      : await baseQuery.eq('status', selectedStatus)
+  const [{ data: requests, error }, { data: cardStatusRows }] = await Promise.all([
+    selectedStatus === 'all' ? baseQuery : baseQuery.eq('status', selectedStatus),
+    supabase
+      .from('donor_card_status_summary')
+      .select('donor_id, status, expires_on'),
+  ])
+
+  const cardStatusMap = new Map<string, EffectiveDonorCardStatus>()
+  for (const row of cardStatusRows ?? []) {
+    cardStatusMap.set(
+      row.donor_id as string,
+      getEffectiveDonorCardStatus({
+        status: row.status as 'pending' | 'approved' | 'rejected',
+        expires_on: (row.expires_on as string | null) ?? null,
+      }),
+    )
+  }
 
   const tabs = [
     { value: 'all', label: 'All requests' },
@@ -150,6 +167,22 @@ export default async function AdminRequestsPage({
                       <StatusBadge status={request.urgency} />
                     </div>
                   </div>
+                  <div className="min-w-0">
+                    <p className="text-muted">Donor card</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <StatusBadge
+                        status={cardStatusMap.get(request.requester_id) ?? 'none'}
+                      />
+                      <NavLink
+                        href={`/admin/donors?reviewCard=${encodeURIComponent(request.requester_id)}`}
+                        label="Review donor card"
+                        showLoaderInSlot={false}
+                        className="text-xs font-medium text-secondary hover:underline"
+                      >
+                        Review
+                      </NavLink>
+                    </div>
+                  </div>
                   <div className="col-span-2 min-w-0">
                     <p className="text-muted">Hospital</p>
                     <p className="truncate font-medium text-foreground">
@@ -187,6 +220,7 @@ export default async function AdminRequestsPage({
               <tr>
                 <th className="px-4 py-3.5">Patient</th>
                 <th className="px-4 py-3.5">Requester</th>
+                <th className="px-4 py-3.5">Donor card</th>
                 <th className="px-4 py-3.5">Blood type</th>
                 <th className="px-4 py-3.5 text-right">Units</th>
                 <th className="px-4 py-3.5">Urgency</th>
@@ -208,6 +242,21 @@ export default async function AdminRequestsPage({
                   <td className="px-4 py-3.5">
                     <p className="font-medium text-foreground">{request.requester_name}</p>
                     <p className="text-xs text-muted">{request.requester_email}</p>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge
+                        status={cardStatusMap.get(request.requester_id) ?? 'none'}
+                      />
+                      <NavLink
+                        href={`/admin/donors?reviewCard=${encodeURIComponent(request.requester_id)}`}
+                        label="Review donor card"
+                        showLoaderInSlot={false}
+                        className="text-[11px] font-medium text-secondary hover:underline"
+                      >
+                        Review card
+                      </NavLink>
+                    </div>
                   </td>
                   <td className="px-4 py-3.5">
                     <Badge variant="rejected">{request.blood_type}</Badge>

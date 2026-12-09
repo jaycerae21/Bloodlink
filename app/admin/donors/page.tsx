@@ -1,6 +1,7 @@
 import { Users } from 'lucide-react'
 import Link from 'next/link'
 import { DonorActionsCell } from '@/app/admin/donors/DonorActionsCell'
+import { InitialReviewDrawerTrigger } from '@/app/admin/donors/InitialReviewDrawerTrigger'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { buttonStyles } from '@/components/ui/button-styles'
@@ -14,9 +15,14 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import {
+  DONOR_CARD_STATUSES,
   DONOR_STATUSES,
   VERIFICATION_STATUSES,
 } from '@/lib/constants'
+import {
+  getEffectiveDonorCardStatus,
+  type EffectiveDonorCardStatus,
+} from '@/lib/donor-cards'
 import {
   buildDonorSearchPlan,
   escapeSqlLike,
@@ -24,19 +30,25 @@ import {
   sanitizePostgrestFilterValue,
 } from '@/lib/donor-search'
 
+const CARD_FILTER_OPTIONS = ['all', 'none', ...DONOR_CARD_STATUSES] as const
+type CardFilterOption = (typeof CARD_FILTER_OPTIONS)[number]
+
 function buildFilterHref({
   q,
   verification,
   status,
+  cardStatus,
 }: {
   q?: string
   verification?: string
   status?: string
+  cardStatus?: string
 }) {
   const next = new URLSearchParams()
   if (q) next.set('q', q)
   if (verification && verification !== 'all') next.set('verification', verification)
   if (status && status !== 'all') next.set('status', status)
+  if (cardStatus && cardStatus !== 'all') next.set('cardStatus', cardStatus)
   const qs = next.toString()
   return qs ? `/admin/donors?${qs}` : '/admin/donors'
 }
@@ -47,9 +59,12 @@ export default async function AdminDonorsPage({
   searchParams: Promise<{
     error?: string
     updated?: string
+    cardUpdated?: string
+    reviewCard?: string
     q?: string
     verification?: string
     status?: string
+    cardStatus?: string
   }>
 }) {
   const { supabase } = await requireAdmin()
@@ -65,10 +80,15 @@ export default async function AdminDonorsPage({
   )
     ? params.status!
     : 'all'
+  const selectedCardStatus: CardFilterOption = CARD_FILTER_OPTIONS.includes(
+    params.cardStatus as CardFilterOption,
+  )
+    ? (params.cardStatus as CardFilterOption)
+    : 'all'
 
   const searchPlan = buildDonorSearchPlan(params.q)
 
-  // Never select medical_condition_details in admin list queries; view it only on /admin/donors/[id].
+  // Never select medical_condition_details or storage_path in admin list queries.
   let query = supabase
     .from('profiles')
     .select(
@@ -104,23 +124,56 @@ export default async function AdminDonorsPage({
     }
   }
 
-  const { data: rawDonors, error } = await query
+  const [{ data: rawDonors, error }, { data: cardRows }] = await Promise.all([
+    query,
+    supabase
+      .from('donor_cards')
+      .select('donor_id, status, expires_on')
+      .is('superseded_at', null),
+  ])
 
-  const donors = (rawDonors ?? []).filter((donor) =>
-    matchesDonorSearch(donor, searchPlan),
-  )
+  const cardStatusMap = new Map<string, EffectiveDonorCardStatus>()
+  for (const row of cardRows ?? []) {
+    cardStatusMap.set(
+      row.donor_id as string,
+      getEffectiveDonorCardStatus({
+        status: row.status as 'pending' | 'approved' | 'rejected',
+        expires_on: (row.expires_on as string | null) ?? null,
+      }),
+    )
+  }
+
+  const donors = (rawDonors ?? [])
+    .filter((donor) => matchesDonorSearch(donor, searchPlan))
+    .filter((donor) => {
+      if (selectedCardStatus === 'all') return true
+      const effective = cardStatusMap.get(donor.id) ?? 'none'
+      if (selectedCardStatus === 'rejected') {
+        return effective === 'rejected' || effective === 'expired'
+      }
+      return effective === selectedCardStatus
+    })
 
   const hasActiveFilters =
     searchPlan.kind !== 'empty' ||
     selectedVerification !== 'all' ||
-    selectedStatus !== 'all'
+    selectedStatus !== 'all' ||
+    selectedCardStatus !== 'all'
+
+  const reviewCardUuid =
+    params.reviewCard &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      params.reviewCard,
+    )
+      ? params.reviewCard
+      : null
 
   return (
     <section className="space-y-6">
       <PageHeader
         eyebrow="Directory"
         title="Signed-up donors"
-        description="Verify donor eligibility, manage availability status, inspect single-donor details, and send direct SMS notifications."
+        description="Verify donor eligibility, review donor cards, manage availability status, and send direct SMS notifications."
         actions={
           <Badge variant="neutral">
             {donors.length} {hasActiveFilters ? 'matching' : 'total'} donor
@@ -129,9 +182,18 @@ export default async function AdminDonorsPage({
         }
       />
 
+      {reviewCardUuid && (
+        <InitialReviewDrawerTrigger initialDonorId={reviewCardUuid} />
+      )}
+
       {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
       {params.updated && (
         <AlertBanner variant="success">Donor status updated.</AlertBanner>
+      )}
+      {params.cardUpdated && (
+        <AlertBanner variant="success">
+          Donor card marked as {params.cardUpdated}.
+        </AlertBanner>
       )}
 
       {/* Search & Combinable Filters */}
@@ -153,7 +215,7 @@ export default async function AdminDonorsPage({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3 text-xs">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-3 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold uppercase tracking-[0.12em] text-muted">
               Verification:
@@ -167,6 +229,7 @@ export default async function AdminDonorsPage({
                     q: searchPlan.normalizedQuery,
                     verification: ver,
                     status: selectedStatus,
+                    cardStatus: selectedCardStatus,
                   })}
                   label={`${ver} verification`}
                   showLoaderInSlot={false}
@@ -196,6 +259,7 @@ export default async function AdminDonorsPage({
                     q: searchPlan.normalizedQuery,
                     verification: selectedVerification,
                     status: st,
+                    cardStatus: selectedCardStatus,
                   })}
                   label={`${st} donor status`}
                   showLoaderInSlot={false}
@@ -207,6 +271,36 @@ export default async function AdminDonorsPage({
                   )}
                 >
                   {st}
+                </NavLink>
+              )
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold uppercase tracking-[0.12em] text-muted">
+              Donor card:
+            </span>
+            {CARD_FILTER_OPTIONS.map((cs) => {
+              const active = selectedCardStatus === cs
+              return (
+                <NavLink
+                  key={cs}
+                  href={buildFilterHref({
+                    q: searchPlan.normalizedQuery,
+                    verification: selectedVerification,
+                    status: selectedStatus,
+                    cardStatus: cs,
+                  })}
+                  label={`${cs} donor card`}
+                  showLoaderInSlot={false}
+                  className={cn(
+                    'inline-flex min-h-[36px] items-center rounded-md border px-2.5 py-1 text-xs font-medium capitalize transition-colors',
+                    active
+                      ? 'border-foreground bg-foreground text-white'
+                      : 'border-border bg-surface text-foreground hover:bg-surface-muted',
+                  )}
+                >
+                  {cs === 'none' ? 'No card' : cs}
                 </NavLink>
               )
             })}
@@ -251,12 +345,12 @@ export default async function AdminDonorsPage({
             {donors.map((donor) => {
               const verificationStatus = donor.verification_status ?? 'pending'
               const donorStatus = donor.donor_status ?? 'active'
+              const cardStatus = cardStatusMap.get(donor.id) ?? 'none'
               const donorName = donor.full_name ?? 'Unknown donor'
 
               return (
                 <Card key={donor.id} padding="sm" className="flex flex-col justify-between gap-3">
                   <div className="space-y-3">
-                    {/* Top row: Name + Blood type */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-foreground">
@@ -271,7 +365,6 @@ export default async function AdminDonorsPage({
                       </Badge>
                     </div>
 
-                    {/* Metadata */}
                     <div className="grid grid-cols-2 gap-2 border-y border-border py-2.5 text-xs">
                       <div className="min-w-0">
                         <p className="text-muted">Contact</p>
@@ -293,20 +386,20 @@ export default async function AdminDonorsPage({
                       </div>
                     </div>
 
-                    {/* Read-only Status Badges */}
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={verificationStatus} />
                       <StatusBadge status={donorStatus} />
+                      <StatusBadge status={cardStatus} />
                     </div>
                   </div>
 
-                  {/* Bottom Touch Actions */}
                   <div className="border-t border-border pt-3">
                     <DonorActionsCell
                       donorId={donor.id}
                       donorName={donorName}
                       verificationStatus={verificationStatus}
                       donorStatus={donorStatus}
+                      cardStatus={cardStatus}
                       hasContact={Boolean(donor.contact_number?.trim())}
                       smsOptOut={Boolean(donor.sms_opt_out)}
                       variant="card"
@@ -317,7 +410,7 @@ export default async function AdminDonorsPage({
             })}
           </div>
 
-          {/* Desktop tidy 5-column table (lg+) */}
+          {/* Desktop 6-column table (lg+) */}
           <DataTable
             caption="Signed-up donors directory"
             className="hidden overflow-visible lg:block"
@@ -336,6 +429,9 @@ export default async function AdminDonorsPage({
                 <th className="whitespace-nowrap px-4 py-3.5 text-left">
                   Donor status
                 </th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-left">
+                  Donor card
+                </th>
                 <th className="whitespace-nowrap px-4 py-3.5 text-right">
                   Actions
                 </th>
@@ -345,6 +441,7 @@ export default async function AdminDonorsPage({
               {donors.map((donor) => {
                 const verificationStatus = donor.verification_status ?? 'pending'
                 const donorStatus = donor.donor_status ?? 'active'
+                const cardStatus = cardStatusMap.get(donor.id) ?? 'none'
                 const donorName = donor.full_name ?? 'Unknown donor'
 
                 return (
@@ -352,7 +449,7 @@ export default async function AdminDonorsPage({
                     key={donor.id}
                     className="group transition-colors hover:bg-background/60"
                   >
-                    <td className="sticky left-0 z-10 min-w-[230px] bg-surface px-4 py-3.5 align-middle group-hover:bg-background/60">
+                    <td className="sticky left-0 z-10 min-w-[220px] bg-surface px-4 py-3.5 align-middle group-hover:bg-background/60">
                       <p className="truncate font-semibold text-foreground">
                         {donorName}
                       </p>
@@ -379,12 +476,16 @@ export default async function AdminDonorsPage({
                       <StatusBadge status={donorStatus} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle">
+                      <StatusBadge status={cardStatus} />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 align-middle">
                       <div className="flex justify-end">
                         <DonorActionsCell
                           donorId={donor.id}
                           donorName={donorName}
                           verificationStatus={verificationStatus}
                           donorStatus={donorStatus}
+                          cardStatus={cardStatus}
                           hasContact={Boolean(donor.contact_number?.trim())}
                           smsOptOut={Boolean(donor.sms_opt_out)}
                           variant="table"

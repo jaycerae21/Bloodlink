@@ -28,7 +28,7 @@ export default function AdminRequestsLoading() {
         <table className="min-w-full">
           <tbody>
             {Array.from({ length: 6 }).map((_, idx) => (
-              <SkeletonTableRow key={idx} columns={7} />
+              <SkeletonTableRow key={idx} columns={9} />
             ))}
           </tbody>
         </table>

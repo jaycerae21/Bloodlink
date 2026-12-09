@@ -94,16 +94,25 @@ export function WheelZoomHintController({
 export function LeafletZoomControls({
   resetCenter = MANOLO_FORTICH_CENTER,
   resetZoom = MANOLO_FORTICH_DEFAULT_ZOOM,
+  resetBounds,
   onReset,
 }: {
   resetCenter?: [number, number]
   resetZoom?: number
+  resetBounds?: [[number, number], [number, number]]
   onReset?: () => void
 }) {
   const map = useMap()
 
   const handleReset = () => {
-    if (prefersReducedMotion()) {
+    const reduce = prefersReducedMotion()
+    if (resetBounds) {
+      map.fitBounds(resetBounds, {
+        padding: [48, 48],
+        maxZoom: 15,
+        animate: !reduce,
+      })
+    } else if (reduce) {
       map.setView(resetCenter, resetZoom, { animate: false })
     } else {
       map.flyTo(resetCenter, resetZoom, { duration: 0.45 })

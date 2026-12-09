@@ -1,0 +1,136 @@
+-- Donor Card RLS & Storage Verification Suite
+-- Run inside Supabase SQL Editor or psql against a staging/dev database after 0001..0004.
+-- Executes inside a single rolled-back transaction.
+
+begin;
+
+do $$
+declare
+  donor_a_id uuid := '44444444-4444-4444-8444-444444444444';
+  donor_b_id uuid := '55555555-5555-4555-8555-555555555555';
+  admin_id   uuid := '66666666-6666-4666-8666-666666666666';
+  card_a_id  uuid;
+  card_b_id  uuid;
+  row_count  integer;
+  blocked    boolean;
+begin
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, aud, role, created_at, updated_at)
+  values
+    (donor_a_id, 'card_a@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Donor A"}'::jsonb, 'authenticated', 'authenticated', now(), now()),
+    (donor_b_id, 'card_b@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Donor B"}'::jsonb, 'authenticated', 'authenticated', now(), now()),
+    (admin_id,   'card_admin@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Admin"}'::jsonb, 'authenticated', 'authenticated', now(), now());
+
+  update public.profiles set role = 'admin', verification_status = 'approved' where id = admin_id;
+
+  -- Act as Donor A: upload first card cleanly
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', donor_a_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  insert into public.donor_cards (donor_id, storage_path, card_number)
+  values (donor_a_id, donor_a_id::text || '/first-card.webp', 'DC-1001')
+  returning id into card_a_id;
+
+  -- Replace card: old card must be superseded and new card active
+  insert into public.donor_cards (donor_id, storage_path, card_number)
+  values (donor_a_id, donor_a_id::text || '/second-card.webp', 'DC-1002')
+  returning id into card_a_id;
+
+  select count(*) into row_count
+  from public.donor_cards
+  where donor_id = donor_a_id and superseded_at is null;
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: Expected exactly 1 active donor card after replacement';
+  end if;
+
+  -- Donor A cannot insert a pre-approved card
+  blocked := false;
+  begin
+    insert into public.donor_cards (donor_id, storage_path, status)
+    values (donor_a_id, donor_a_id::text || '/forged.webp', 'approved');
+  exception when insufficient_privilege then
+    blocked := true;
+  end;
+  if not blocked then
+    raise exception 'TEST FAILED: Donor A could insert an approved donor card';
+  end if;
+
+  -- Donor A cannot update own status
+  blocked := false;
+  begin
+    update public.donor_cards set status = 'approved' where id = card_a_id;
+  exception when insufficient_privilege or raise_exception then
+    blocked := true;
+  end;
+  if not blocked then
+    raise exception 'TEST FAILED: Donor A was able to approve own donor card';
+  end if;
+
+  -- Seed Donor B card as privileged session
+  perform set_config('role', 'postgres', true);
+  insert into public.donor_cards (donor_id, storage_path, status)
+  values (donor_b_id, donor_b_id::text || '/b-card.webp', 'approved')
+  returning id into card_b_id;
+
+  insert into storage.objects (bucket_id, name, owner, metadata)
+  values ('donor-cards', donor_b_id::text || '/b-card.webp', donor_b_id, '{}'::jsonb);
+
+  -- Switch back to Donor A: cannot see Donor B's card row, summary view row, or storage object
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', donor_a_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  select count(*) into row_count from public.donor_cards where id = card_b_id;
+  if row_count <> 0 then
+    raise exception 'TEST FAILED: Donor A could read Donor B donor_cards row';
+  end if;
+
+  select count(*) into row_count from public.donor_card_status_summary where donor_id = donor_b_id;
+  if row_count <> 0 then
+    raise exception 'TEST FAILED: Donor A could read Donor B status summary';
+  end if;
+
+  select count(*) into row_count from storage.objects where bucket_id = 'donor-cards' and name = donor_b_id::text || '/b-card.webp';
+  if row_count <> 0 then
+    raise exception 'TEST FAILED: Donor A could select Donor B storage object';
+  end if;
+
+  blocked := false;
+  begin
+    insert into storage.objects (bucket_id, name, owner, metadata)
+    values ('donor-cards', donor_b_id::text || '/hijack.webp', donor_a_id, '{}'::jsonb);
+  exception when insufficient_privilege then
+    blocked := true;
+  end;
+  if not blocked then
+    raise exception 'TEST FAILED: Donor A uploaded into Donor B storage folder';
+  end if;
+
+  -- Switch to Admin: can read Donor A/B cards, storage objects, and approve Card A
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', admin_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  select count(*) into row_count from storage.objects where bucket_id = 'donor-cards' and name = donor_b_id::text || '/b-card.webp';
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: Admin could not read Donor B storage object';
+  end if;
+
+  update public.donor_cards
+  set status = 'approved',
+      reviewed_by = admin_id,
+      reviewed_at = now()
+  where id = card_a_id;
+
+  insert into public.admin_audit_log (admin_id, action, target_type, target_id, old_status, new_status)
+  values (admin_id, 'approve_donor_card', 'donor_card', card_a_id, 'pending', 'approved');
+
+  raise notice 'ALL DONOR CARD RLS & STORAGE TESTS PASSED.';
+end $$;
+
+rollback;

@@ -24,7 +24,7 @@ export default function AdminDonorsLoading() {
         <table className="min-w-full">
           <tbody>
             {Array.from({ length: 6 }).map((_, idx) => (
-              <SkeletonTableRow key={idx} columns={5} />
+              <SkeletonTableRow key={idx} columns={6} />
             ))}
           </tbody>
         </table>

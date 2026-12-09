@@ -56,3 +56,22 @@ export const SMS_MAX_MESSAGE_LENGTH = 800
 export const SMS_ADMIN_RATE_LIMIT_PER_HOUR = 30
 export const SMS_OPT_OUT_FOOTER =
   ' Reply STOP or disable SMS in your BloodLink profile to opt out.'
+
+export const DONOR_CARD_BUCKET = 'donor-cards'
+export const DONOR_CARD_MAX_BYTES = 5 * 1024 * 1024
+export const DONOR_CARD_ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const
+export const DONOR_CARD_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+] as const
+export const DONOR_CARD_REJECTION_PRESETS = [
+  'Photo is blurry or unreadable',
+  'Card details do not match donor profile',
+  'Card appears expired or cut off',
+  'Wrong document uploaded (not a donor card)',
+] as const

@@ -5,11 +5,17 @@ import { redirect } from 'next/navigation'
 import { requireAdmin, requireConsentedDonor, requireUser } from '@/lib/auth'
 import {
   CONSENT_POLICY_VERSION,
+  DONOR_CARD_BUCKET,
   MAX_DAILY_REQUESTS,
   MAX_OPEN_PENDING_REQUESTS,
   SMS_ADMIN_RATE_LIMIT_PER_HOUR,
   SMS_OPT_OUT_FOOTER,
 } from '@/lib/constants'
+import {
+  evaluateRequestEligibilityWithCard,
+  isVerifiedDonorCardRequired,
+} from '@/lib/donor-cards'
+import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
 import { normalizeSmsPhoneNumber } from '@/lib/phone'
 import {
   isAdminMfaRequired,
@@ -21,6 +27,7 @@ import {
   availabilitySchema,
   bloodRequestSchema,
   dataRequestSchema,
+  donorCardReviewSchema,
   donorStatusSchema,
   loginSchema,
   onboardingSchema,
@@ -322,20 +329,40 @@ export async function submitBloodRequest(formData: FormData) {
     )
   }
 
-  // Enforce open pending and 24-hour request caps (mirrored by DB trigger).
+  // Enforce donor card eligibility and open/daily request caps on the server.
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-  const [{ count: openCount }, { count: dailyCount }] = await Promise.all([
-    supabase
-      .from('blood_requests')
-      .select('id', { count: 'exact', head: true })
-      .eq('requester_id', user.id)
-      .eq('status', 'pending'),
-    supabase
-      .from('blood_requests')
-      .select('id', { count: 'exact', head: true })
-      .eq('requester_id', user.id)
-      .gte('created_at', oneDayAgo),
-  ])
+  const [{ data: activeCard }, { count: openCount }, { count: dailyCount }] =
+    await Promise.all([
+      supabase
+        .from('donor_cards')
+        .select('id, status, expires_on, rejection_reason')
+        .eq('donor_id', user.id)
+        .is('superseded_at', null)
+        .maybeSingle(),
+      supabase
+        .from('blood_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('requester_id', user.id)
+        .eq('status', 'pending'),
+      supabase
+        .from('blood_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('requester_id', user.id)
+        .gte('created_at', oneDayAgo),
+    ])
+
+  const eligibility = evaluateRequestEligibilityWithCard(
+    activeCard,
+    isVerifiedDonorCardRequired(),
+  )
+  if (!eligibility.allowed) {
+    redirect(
+      `/dashboard?tab=request&error=${encodeURIComponent(
+        eligibility.reason ??
+          'A valid donor card is required before submitting a blood request.',
+      )}`,
+    )
+  }
 
   if ((openCount ?? 0) >= MAX_OPEN_PENDING_REQUESTS) {
     redirect(
@@ -815,6 +842,146 @@ export async function updateBloodRequestStatus(formData: FormData) {
   redirect(
     `/admin/requests/history?updated=success${smsError ? `&error=${encodeURIComponent(smsError)}` : ''}`,
   )
+}
+
+export async function uploadDonorCard(formData: FormData) {
+  const { supabase, user } = await requireConsentedDonor()
+
+  const result = await processAndStoreDonorCard({
+    supabase,
+    userId: user.id,
+    formData,
+  })
+
+  if (!result.ok) {
+    redirect(`/dashboard?tab=profile&error=${encodeURIComponent(result.error)}`)
+  }
+
+  revalidatePath('/dashboard')
+  revalidatePath('/admin/donors')
+  revalidatePath('/admin/requests')
+  revalidatePath('/admin/reports')
+  redirect('/dashboard?tab=profile&card=uploaded')
+}
+
+export async function deleteDonorCard() {
+  const { supabase, user } = await requireConsentedDonor()
+
+  const { data: activeCard, error: fetchError } = await supabase
+    .from('donor_cards')
+    .select('id, storage_path')
+    .eq('donor_id', user.id)
+    .is('superseded_at', null)
+    .maybeSingle()
+
+  if (fetchError) {
+    console.error('[deleteDonorCard] Query failed:', fetchError.message)
+    redirect('/dashboard?tab=profile&error=Could not locate your donor card.')
+  }
+
+  if (!activeCard) {
+    redirect('/dashboard?tab=profile')
+  }
+
+  const { error: deleteError } = await supabase
+    .from('donor_cards')
+    .delete()
+    .eq('id', activeCard.id)
+    .eq('donor_id', user.id)
+
+  if (deleteError) {
+    console.error('[deleteDonorCard] Delete failed:', deleteError.message)
+    redirect('/dashboard?tab=profile&error=Could not remove your donor card.')
+  }
+
+  if (activeCard.storage_path) {
+    const { error: storageError } = await supabase.storage
+      .from(DONOR_CARD_BUCKET)
+      .remove([activeCard.storage_path])
+    if (storageError) {
+      console.error('[deleteDonorCard] Storage cleanup failed:', storageError.message)
+    }
+  }
+
+  revalidatePath('/dashboard')
+  revalidatePath('/admin/donors')
+  revalidatePath('/admin/requests')
+  revalidatePath('/admin/reports')
+  redirect('/dashboard?tab=profile&card=removed')
+}
+
+export async function reviewDonorCard(formData: FormData) {
+  const { supabase, user } = await requireAdmin()
+
+  const parsed = donorCardReviewSchema.safeParse({
+    donor_id: formData.get('donor_id'),
+    card_id: formData.get('card_id'),
+    decision: formData.get('decision'),
+    rejection_reason: formData.get('rejection_reason') ?? '',
+  })
+
+  if (!parsed.success) {
+    redirect(
+      `/admin/donors?error=${encodeURIComponent(
+        firstZodError(parsed.error.issues, 'Invalid donor card review input.'),
+      )}`,
+    )
+  }
+
+  const { donor_id, card_id, decision, rejection_reason } = parsed.data
+
+  const { data: existingCard, error: fetchError } = await supabase
+    .from('donor_cards')
+    .select('id, status')
+    .eq('id', card_id)
+    .eq('donor_id', donor_id)
+    .is('superseded_at', null)
+    .maybeSingle()
+
+  if (fetchError || !existingCard) {
+    redirect('/admin/donors?error=Active donor card not found.')
+  }
+
+  const reviewedAt = new Date().toISOString()
+
+  const { error: updateError } = await supabase
+    .from('donor_cards')
+    .update({
+      status: decision,
+      rejection_reason: decision === 'rejected' ? rejection_reason : null,
+      reviewed_by: user.id,
+      reviewed_at: reviewedAt,
+      updated_at: reviewedAt,
+    })
+    .eq('id', card_id)
+    .eq('donor_id', donor_id)
+    .is('superseded_at', null)
+
+  if (updateError) {
+    console.error('[reviewDonorCard] Update failed:', updateError.message)
+    redirect('/admin/donors?error=Could not save donor card review.')
+  }
+
+  const { error: auditError } = await supabase.from('admin_audit_log').insert({
+    admin_id: user.id,
+    action: decision === 'approved' ? 'approve_donor_card' : 'reject_donor_card',
+    target_type: 'donor_card',
+    target_id: card_id,
+    old_status: existingCard.status,
+    new_status: decision,
+  })
+
+  if (auditError) {
+    console.error('[reviewDonorCard] Audit log failed:', auditError.message)
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/donors')
+  revalidatePath(`/admin/donors/${donor_id}`)
+  revalidatePath('/admin/requests')
+  revalidatePath('/admin/reports')
+  revalidatePath('/dashboard')
+  redirect(`/admin/donors?cardUpdated=${decision}`)
 }
 
 export async function logout() {

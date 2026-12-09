@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Download,
   Droplets,
+  ExternalLink,
   HeartHandshake,
   MapPin,
   ShieldAlert,
@@ -14,12 +15,15 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { useState } from 'react'
 import {
   submitBloodRequest,
   submitDataRequest,
   updateDonorAvailability,
   updateSmsPreference,
 } from '@/app/auth/actions'
+import { DonorCardSection } from '@/app/dashboard/DonorCardSection'
+import { DONATION_SITES, type DonationSite } from '@/app/donation-sites'
 import { hospitals } from '@/app/hospitals'
 import { requestUrgencyOptions } from '@/app/request-urgency'
 import { AlertBanner } from '@/components/ui/AlertBanner'
@@ -34,11 +38,16 @@ import { SkeletonMap } from '@/components/ui/Skeleton'
 import { StatCard } from '@/components/ui/StatCard'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Textarea } from '@/components/ui/Textarea'
+import { cn } from '@/lib/cn'
 import {
   AVAILABILITY_OPTIONS,
   BLOOD_TYPES,
   MAX_OPEN_PENDING_REQUESTS,
 } from '@/lib/constants'
+import {
+  evaluateRequestEligibilityWithCard,
+  type DonorCardSummary,
+} from '@/lib/donor-cards'
 
 const DonorLeafletMap = dynamic(
   () => import('@/app/dashboard/DonorLeafletMap'),
@@ -105,6 +114,9 @@ type DonorDashboardProps = {
   myRequests: DonorBloodRequest[]
   myDataRequests: DonorDataRequest[]
   profileLoadError: string | null
+  donorCard: DonorCardSummary | null
+  donorCardSignedUrl: string | null
+  requireVerifiedCard: boolean
 }
 
 export default function DonorDashboard({
@@ -113,6 +125,9 @@ export default function DonorDashboard({
   myRequests,
   myDataRequests,
   profileLoadError,
+  donorCard,
+  donorCardSignedUrl,
+  requireVerifiedCard,
 }: DonorDashboardProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -120,10 +135,36 @@ export default function DonorDashboard({
   const activeTab: DonorTabId =
     tabParam && validTabs.includes(tabParam) ? tabParam : initialTab
 
+  const [liveCard, setLiveCard] = useState<DonorCardSummary | null>(donorCard)
+  const [liveCardSignedUrl, setLiveCardSignedUrl] = useState<string | null>(
+    donorCardSignedUrl,
+  )
+  const [prevPropCard, setPrevPropCard] = useState(donorCard)
+  const [selectedSiteId, setSelectedSiteId] = useState<DonationSite['id']>(
+    DONATION_SITES[0].id,
+  )
+  const [mapFocusTick, setMapFocusTick] = useState(0)
+
+  if (donorCard !== prevPropCard) {
+    setPrevPropCard(donorCard)
+    setLiveCard(donorCard)
+    setLiveCardSignedUrl(donorCardSignedUrl)
+  }
+
   const selectTab = (tab: DonorTabId) => {
     const url = tab === 'overview' ? '/dashboard' : `/dashboard?tab=${tab}`
     router.replace(url, { scroll: false })
   }
+
+  const handleCardSaved = (nextCard: DonorCardSummary, nextUrl: string | null) => {
+    setLiveCard(nextCard)
+    setLiveCardSignedUrl(nextUrl)
+  }
+
+  const cardEligibility = evaluateRequestEligibilityWithCard(
+    liveCard,
+    requireVerifiedCard,
+  )
 
   const openPendingCount = myRequests.filter((r) => r.status === 'pending').length
 
@@ -253,17 +294,15 @@ export default function DonorDashboard({
               <MapPin className="h-4 w-4 text-secondary" aria-hidden="true" />
             </div>
             <h3 className="mt-2 text-lg font-semibold tracking-tight text-foreground">
-              MHO &amp; Tankulan Covered Court
+              Manolo Fortich donation sites
             </h3>
             <ul className="mt-3 space-y-2 border-t border-border pt-3 text-xs text-muted">
-              <li className="flex items-center justify-between gap-2">
-                <span className="font-medium text-foreground">Municipal Health Office (MHO)</span>
-                <span className="font-mono">Tankulan</span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <span className="font-medium text-foreground">Barangay Tankulan Covered Court</span>
-                <span className="font-mono">Venue</span>
-              </li>
+              {DONATION_SITES.map((site) => (
+                <li key={site.id} className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">{site.name}</span>
+                  <span className="font-mono shrink-0">{site.shortName}</span>
+                </li>
+              ))}
             </ul>
             <div className="mt-4">
               <Button variant="secondary" size="sm" onClick={() => selectTab('map')}>
@@ -318,6 +357,13 @@ export default function DonorDashboard({
 
       {activeTab === 'profile' && (
         <div className="space-y-6">
+          <DonorCardSection
+            card={liveCard}
+            signedUrl={liveCardSignedUrl}
+            onCardSaved={handleCardSaved}
+            mode="profile"
+          />
+
           <Card className="animate-fade-up space-y-6" padding="lg">
             <CardHeader>
               <div>
@@ -580,6 +626,42 @@ export default function DonorDashboard({
             </AlertBanner>
           )}
 
+          {cardEligibility.effectiveStatus === 'none' ? (
+            <DonorCardSection
+              card={liveCard}
+              signedUrl={liveCardSignedUrl}
+              onCardSaved={handleCardSaved}
+              mode="inline-request"
+            />
+          ) : cardEligibility.allowed ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-4 py-3 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-foreground">Donor card:</span>
+                <StatusBadge status={cardEligibility.effectiveStatus} />
+              </div>
+              <button
+                type="button"
+                onClick={() => selectTab('profile')}
+                className="font-medium text-secondary hover:underline cursor-pointer"
+              >
+                Manage in Profile
+              </button>
+            </div>
+          ) : (
+            <AlertBanner variant="error">
+              <span className="flex flex-wrap items-center gap-2">
+                <span>{cardEligibility.reason}</span>
+                <button
+                  type="button"
+                  onClick={() => selectTab('profile')}
+                  className="font-semibold underline cursor-pointer"
+                >
+                  Open Profile tab
+                </button>
+              </span>
+            </AlertBanner>
+          )}
+
           <form action={submitBloodRequest} className="space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               <Input
@@ -640,7 +722,10 @@ export default function DonorDashboard({
             </div>
 
             <SubmitButton
-              disabled={openPendingCount >= MAX_OPEN_PENDING_REQUESTS}
+              disabled={
+                openPendingCount >= MAX_OPEN_PENDING_REQUESTS ||
+                !cardEligibility.allowed
+              }
               pendingText="Submitting request..."
             >
               Submit blood request
@@ -709,24 +794,109 @@ export default function DonorDashboard({
         <Card className="animate-fade-up space-y-5" padding="lg">
           <CardHeader>
             <div>
-              <SectionLabel tone="secondary">Map view</SectionLabel>
+              <SectionLabel tone="secondary">Map of Manolo</SectionLabel>
               <CardTitle className="mt-1 text-2xl">
-                MHO and Tankulan Covered Court
+                Manolo Fortich donation venues
               </CardTitle>
+              <p className="mt-1 text-xs text-muted">
+                Select any marker or venue card below to pan the map and view directions.
+              </p>
             </div>
-            <div className="flex items-center gap-3 text-xs text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-                MHO
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-secondary" />
-                Tankulan Court
-              </span>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+              {DONATION_SITES.map((site) => (
+                <span key={site.id} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'h-2.5 w-2.5 rounded-full',
+                      site.tone === 'primary'
+                        ? 'bg-primary'
+                        : site.tone === 'secondary'
+                          ? 'bg-secondary'
+                          : 'bg-accent',
+                    )}
+                  />
+                  <span>
+                    {site.order}. {site.shortName}
+                  </span>
+                </span>
+              ))}
             </div>
           </CardHeader>
 
-          <DonorLeafletMap />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <DonorLeafletMap
+                selectedSiteId={selectedSiteId}
+                focusTick={mapFocusTick}
+                onSelectSite={(siteId) => {
+                  setSelectedSiteId(siteId)
+                  setMapFocusTick((t) => t + 1)
+                }}
+              />
+            </div>
+
+            <div className="space-y-3 lg:col-span-4">
+              <SectionLabel tone="muted">All 3 donation sites</SectionLabel>
+              <div className="space-y-2.5">
+                {DONATION_SITES.map((site) => {
+                  const selected = site.id === selectedSiteId
+                  const directionsHref = `https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lng}`
+
+                  return (
+                    <div
+                      key={site.id}
+                      className={cn(
+                        'rounded-lg border p-3.5 transition-colors',
+                        selected
+                          ? 'border-primary bg-primary/[0.04]'
+                          : 'border-border bg-background hover:border-border-strong',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedSiteId(site.id)
+                          setMapFocusTick((t) => t + 1)
+                        }}
+                        className="w-full min-h-[44px] text-left focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-primary">
+                            #{site.order}
+                          </span>
+                          <Badge
+                            variant={
+                              site.tone === 'secondary' ? 'secondary' : 'rejected'
+                            }
+                          >
+                            {site.shortName}
+                          </Badge>
+                        </div>
+                        <p className="mt-1.5 text-sm font-semibold text-foreground">
+                          {site.name}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-muted">
+                          {site.address}
+                        </p>
+                      </button>
+                      <div className="mt-2.5 border-t border-border pt-2">
+                        <a
+                          href={directionsHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-secondary hover:underline focus-visible:outline-2 focus-visible:outline-secondary"
+                        >
+                          <span>Get directions</span>
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         </Card>
       )}
     </div>

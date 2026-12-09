@@ -1,19 +1,22 @@
 'use client'
 
-import { Eye, MessageSquare, SlidersHorizontal, X } from 'lucide-react'
+import { CreditCard, Eye, MessageSquare, SlidersHorizontal, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { DonorCardReviewDrawer } from '@/app/admin/donors/DonorCardReviewDrawer'
 import { updateDonorStatus } from '@/app/auth/actions'
 import { Button, SubmitButton } from '@/components/ui/Button'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
+import type { EffectiveDonorCardStatus } from '@/lib/donor-cards'
 
 type DonorActionsCellProps = {
   donorId: string
   donorName: string
   verificationStatus: string
   donorStatus: string
+  cardStatus: EffectiveDonorCardStatus
   hasContact: boolean
   smsOptOut: boolean
   variant?: 'table' | 'card'
@@ -29,11 +32,13 @@ export function DonorActionsCell({
   donorName,
   verificationStatus,
   donorStatus,
+  cardStatus,
   hasContact,
   smsOptOut,
   variant = 'table',
 }: DonorActionsCellProps) {
   const [manageOpen, setManageOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [popoverCoords, setPopoverCoords] = useState<PopoverCoords | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -174,6 +179,23 @@ export function DonorActionsCell({
           Manage
         </Button>
 
+        <Button
+          type="button"
+          variant={cardStatus === 'pending' ? 'secondary' : 'outline'}
+          size="sm"
+          leftIcon={<CreditCard />}
+          onClick={() => setReviewOpen(true)}
+          aria-label={`Review donor card for ${donorName}`}
+          title={
+            cardStatus === 'none'
+              ? 'No donor card uploaded yet'
+              : `Review donor card for ${donorName}`
+          }
+          className={variant === 'card' ? 'flex-1' : undefined}
+        >
+          Card
+        </Button>
+
         <Link
           href={`/admin/donors/${encodeURIComponent(donorId)}`}
           className={buttonStyles({
@@ -233,6 +255,13 @@ export function DonorActionsCell({
         >
           {popoverBody}
         </div>
+      )}
+
+      {reviewOpen && (
+        <DonorCardReviewDrawer
+          donorId={donorId}
+          onClose={() => setReviewOpen(false)}
+        />
       )}
     </div>
   )
