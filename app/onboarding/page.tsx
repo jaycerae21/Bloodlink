@@ -190,15 +190,16 @@ export default async function OnboardingPage({
               <AlertBanner variant="error">{params.error}</AlertBanner>
             )}
 
-            <SubmitButton
-              className="w-full"
-              size="lg"
-              pendingText="Saving donor profile..."
-            >
-              Accept and continue to dashboard
-            </SubmitButton>
-
-            <FormPendingBanner message="Saving your donor profile..." />
+            <div>
+              <SubmitButton
+                className="w-full"
+                size="lg"
+                pendingText="Saving donor profile..."
+              >
+                Accept and continue to dashboard
+              </SubmitButton>
+              <FormPendingBanner message="Saving your donor profile..." />
+            </div>
           </form>
         </Card>
       </div>
