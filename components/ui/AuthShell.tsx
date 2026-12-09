@@ -1,10 +1,11 @@
 'use client'
 
-import { AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 import { login, signup } from '@/app/auth/actions'
 import { barangays } from '@/app/barangays'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -53,17 +54,20 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
   const isSignup = mode === 'signup'
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="relative grid min-h-screen w-full overflow-x-hidden lg:grid-cols-2">
+    <main className="min-h-[100dvh] bg-background text-foreground">
+      <div className="relative grid min-h-[100dvh] w-full overflow-x-clip lg:grid-cols-2">
         {/* Brand Panel — slides between left (login) and right (signup) on desktop */}
         <aside
           className={cn(
-            'relative z-20 hidden flex-col justify-between bg-primary p-10 text-white lg:flex lg:transition-transform lg:duration-500 lg:ease-in-out xl:p-14',
+            'relative z-20 hidden flex-col justify-between overflow-y-auto bg-primary p-10 text-white lg:flex lg:transition-transform lg:duration-500 lg:ease-in-out xl:p-14',
             isSignup ? 'lg:translate-x-full' : 'lg:translate-x-0',
           )}
         >
           <div className="flex items-center justify-between gap-4">
-            <Link href="/" className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-white">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center focus-visible:outline-2 focus-visible:outline-white"
+            >
               <Logo variant="white" size="md" priority />
             </Link>
             <span className="rounded-md border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
@@ -71,12 +75,12 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
             </span>
           </div>
 
-          <div className="my-auto max-w-lg space-y-8 py-12">
+          <div className="my-auto max-w-lg space-y-8 py-10">
             <div className="space-y-4">
               <SectionLabel tone="white">
                 {isSignup ? 'Donor registration' : 'Donor coordination network'}
               </SectionLabel>
-              <h1 className="text-4xl font-bold tracking-tight text-white xl:text-5xl xl:leading-[1.08]">
+              <h1 className="text-[clamp(2rem,3.4vw,3rem)] font-bold leading-[1.08] tracking-tight text-white">
                 {isSignup
                   ? 'Join Manolo Fortich’s verified donor registry.'
                   : 'Fast, structured blood coordination when every minute counts.'}
@@ -101,14 +105,14 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                   Barangays mapped
                 </p>
               </div>
-              <div className="col-span-3 rounded-lg border border-[#00B4B7] bg-success p-4 text-[#062E2F]">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#062E2F]/80">
+              <div className="col-span-3 rounded-lg border border-success-border bg-success p-4 text-success-ink">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-success-ink/80">
                   Status
                 </p>
                 <p className="mt-2 text-lg font-bold tracking-tight">
                   Active Ready
                 </p>
-                <p className="mt-1 text-xs text-[#062E2F]/80">
+                <p className="mt-1 text-xs text-success-ink/80">
                   SMS-linked response
                 </p>
               </div>
@@ -120,7 +124,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                   Bukidnon Provincial · Phillips Memorial · Mission Buenaventure
                 </p>
               </div>
-              <div className="col-span-2 flex flex-col justify-between rounded-lg border border-[#D93B00] bg-accent p-4 text-white">
+              <div className="col-span-2 flex flex-col justify-between rounded-lg border border-accent-border bg-accent p-4 text-white">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/85">
                   Privacy
                 </p>
@@ -137,7 +141,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
             <button
               type="button"
               onClick={() => switchMode(isSignup ? 'login' : 'signup')}
-              className="inline-flex items-center gap-1 font-semibold text-white underline-offset-4 hover:underline"
+              className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-white underline-offset-4 hover:underline cursor-pointer"
             >
               {isSignup ? 'Already registered? Log in' : 'New here? Sign up'}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -145,29 +149,32 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
           </div>
         </aside>
 
-        {/* Form Panel — slides opposite the brand panel on desktop */}
+        {/* Form Panel — scrollable on short landscape screens */}
         <section
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           className={cn(
-            'relative z-10 flex flex-col justify-between bg-background px-5 py-8 sm:px-10 lg:px-14 lg:py-10 lg:transition-transform lg:duration-500 lg:ease-in-out',
+            'relative z-10 flex min-h-[100dvh] flex-col justify-between overflow-y-auto bg-background px-4 py-6 sm:px-10 sm:py-8 lg:px-14 lg:py-10 lg:transition-transform lg:duration-500 lg:ease-in-out',
             isSignup ? 'lg:-translate-x-full' : 'lg:translate-x-0',
           )}
         >
           {/* Top header with Logo above the form */}
           <div className="mx-auto flex w-full max-w-md items-center justify-between gap-4">
-            <Link href="/" className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-secondary">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center focus-visible:outline-2 focus-visible:outline-secondary"
+            >
               <Logo variant="full" size="sm" priority />
             </Link>
             <Badge variant="neutral">Manolo Fortich</Badge>
           </div>
 
-          <div className="mx-auto my-auto w-full max-w-md py-8">
+          <div className="mx-auto my-auto w-full max-w-md py-6 sm:py-8">
             {/* Segmented Login / Sign up toggle with sliding indicator */}
             <div
               role="tablist"
               aria-label="Authentication mode"
-              className="relative mb-6 grid grid-cols-2 rounded-lg border border-border bg-surface-muted p-1"
+              className="relative mb-5 grid grid-cols-2 rounded-lg border border-border bg-surface-muted p-1"
             >
               <span
                 aria-hidden="true"
@@ -182,7 +189,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                 aria-selected={!isSignup}
                 onClick={() => switchMode('login')}
                 className={cn(
-                  'relative z-10 rounded-md px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer',
+                  'relative z-10 min-h-[44px] rounded-md px-2 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition-colors cursor-pointer sm:min-h-[38px] sm:px-3',
                   !isSignup ? 'text-primary' : 'text-muted hover:text-foreground',
                 )}
               >
@@ -194,7 +201,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                 aria-selected={isSignup}
                 onClick={() => switchMode('signup')}
                 className={cn(
-                  'relative z-10 rounded-md px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer',
+                  'relative z-10 min-h-[44px] rounded-md px-2 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition-colors cursor-pointer sm:min-h-[38px] sm:px-3',
                   isSignup ? 'text-primary' : 'text-muted hover:text-foreground',
                 )}
               >
@@ -203,17 +210,13 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
             </div>
 
             {error && (
-              <div
-                role="alert"
-                className="mb-5 flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-3.5 py-3 text-sm text-critical"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </div>
+              <AlertBanner variant="error" className="mb-5">
+                {error}
+              </AlertBanner>
             )}
 
             {/* Sliding / crossfading forms container */}
-            <div className="overflow-hidden rounded-lg border border-border bg-surface p-6 shadow-xs sm:p-7">
+            <div className="overflow-hidden rounded-lg border border-border bg-surface p-5 shadow-xs sm:p-7">
               <div
                 className="flex w-[200%] transition-transform duration-500 ease-in-out"
                 style={{
@@ -240,6 +243,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                     <Input
                       name="email"
                       type="email"
+                      inputMode="email"
                       label="Email"
                       placeholder="you@example.com"
                       autoComplete="email"
@@ -296,6 +300,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                       <Input
                         name="contact_number"
                         type="tel"
+                        inputMode="tel"
                         label="Contact number"
                         placeholder="09XXXXXXXXX"
                         autoComplete="tel"
@@ -322,6 +327,7 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
                     <Input
                       name="email"
                       type="email"
+                      inputMode="email"
                       label="Email"
                       placeholder="you@example.com"
                       autoComplete="email"
@@ -353,7 +359,10 @@ export function AuthShell({ initialMode, error }: AuthShellProps) {
           </div>
 
           <div className="mx-auto flex w-full max-w-md items-center border-t border-border pt-4 text-xs text-muted">
-            <Link href="/" className="font-medium text-secondary hover:underline">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center font-medium text-secondary hover:underline sm:min-h-0"
+            >
               Back to home
             </Link>
           </div>

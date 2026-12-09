@@ -41,9 +41,9 @@ export function Input({
           type={resolvedType}
           aria-invalid={error ? 'true' : undefined}
           className={cn(
-            'w-full rounded-lg border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted read-only:bg-surface-muted read-only:text-muted',
+            'min-h-[44px] w-full rounded-lg border bg-surface px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted read-only:bg-surface-muted read-only:text-muted sm:text-sm',
             error ? 'border-critical focus:border-critical focus:ring-critical/15' : 'border-border-strong',
-            isPassword && 'pr-10',
+            isPassword && 'pr-11',
             className,
           )}
           {...props}
@@ -53,7 +53,7 @@ export function Input({
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-foreground focus-visible:outline-none"
+            className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center px-3 text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-secondary"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />

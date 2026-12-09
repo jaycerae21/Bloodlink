@@ -1,5 +1,5 @@
 import { MfaGateClient, type TotpFactor } from '@/app/admin/mfa/MfaGateClient'
-import { SectionLabel } from '@/components/ui/SectionLabel'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { requireAdmin } from '@/lib/auth'
 import { isAdminMfaRequired } from '@/lib/roles'
 
@@ -14,15 +14,11 @@ export default async function AdminMfaPage() {
 
   return (
     <section className="space-y-6">
-      <div className="border-b border-border pb-5">
-        <SectionLabel>Admin security</SectionLabel>
-        <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">
-          Multi-Factor Authentication (TOTP)
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">
-          Enroll an authenticator app (Google Authenticator, 1Password, Authy) or verify your current session to reach AAL2 assurance.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Admin security"
+        title="Multi-Factor Authentication (TOTP)"
+        description="Enroll an authenticator app (Google Authenticator, 1Password, Authy) or verify your current session to reach AAL2 assurance."
+      />
 
       <MfaGateClient
         mfaRequired={mfaRequired}

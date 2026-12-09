@@ -1,8 +1,9 @@
-import { AlertCircle, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { completeOnboarding } from '@/app/auth/actions'
 import { barangays } from '@/app/barangays'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -36,10 +37,10 @@ export default async function OnboardingPage({
     profile?.barangay ?? (user.user_metadata?.barangay as string | undefined) ?? ''
 
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6 lg:py-12">
+    <main className="min-h-[100dvh] bg-background px-4 py-8 text-foreground sm:px-6 lg:py-12">
       <div className="mx-auto max-w-3xl">
-        <header className="mb-8 flex items-center justify-between gap-4 border-b border-border pb-5">
-          <Link href="/" className="inline-flex items-center">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+          <Link href="/" className="inline-flex min-h-[44px] items-center">
             <Logo variant="full" size="md" priority />
           </Link>
           <Badge variant="neutral">Donor onboarding</Badge>
@@ -47,7 +48,7 @@ export default async function OnboardingPage({
 
         <Card className="animate-fade-up" padding="lg">
           <SectionLabel>Privacy and donor setup</SectionLabel>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-2 text-[clamp(1.5rem,2.5vw,2rem)] font-bold tracking-tight text-foreground">
             Before you enter the dashboard
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
@@ -55,13 +56,9 @@ export default async function OnboardingPage({
           </p>
 
           {params.error && (
-            <div
-              role="alert"
-              className="mt-6 flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{params.error}</span>
-            </div>
+            <AlertBanner variant="error" className="mt-6">
+              {params.error}
+            </AlertBanner>
           )}
 
           <form action={completeOnboarding} className="mt-8 space-y-6">
@@ -70,12 +67,15 @@ export default async function OnboardingPage({
                 name="full_name"
                 label="Full name"
                 defaultValue={defaultFullName}
+                autoComplete="name"
                 placeholder="Juan Dela Cruz"
                 required
               />
               <Input
                 name="contact_number"
                 type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 label="Contact number"
                 defaultValue={defaultContact}
                 placeholder="09XXXXXXXXX"
@@ -133,6 +133,7 @@ export default async function OnboardingPage({
                 <Input
                   name="previous_donation_count"
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   step={1}
                   defaultValue={String(profile?.previous_donation_count ?? 0)}
@@ -172,12 +173,12 @@ export default async function OnboardingPage({
               <p className="mt-3 text-sm leading-relaxed text-foreground/85">
                 We collect your name, contact details, barangay, blood type if known, availability, donation history, and any health information you choose to disclose to coordinate blood donation and emergency response. Health information is sensitive personal information and will be used only for donor coordination. You may choose not to disclose a medical condition.
               </p>
-              <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm font-medium text-foreground">
+              <label className="mt-4 flex min-h-[44px] cursor-pointer items-start gap-3 text-sm font-medium text-foreground">
                 <input
                   name="consent"
                   type="checkbox"
                   required
-                  className="mt-0.5 h-4 w-4 rounded border-border-strong accent-primary"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-border-strong accent-primary"
                 />
                 <span>
                   I have read this notice and consent to the collection and use of my information under RA 10173.

@@ -28,7 +28,7 @@ export function Textarea({
         id={id}
         aria-invalid={error ? 'true' : undefined}
         className={cn(
-          'w-full rounded-lg border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted',
+          'min-h-[44px] w-full rounded-lg border bg-surface px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted sm:text-sm',
           error ? 'border-critical focus:border-critical focus:ring-critical/15' : 'border-border-strong',
           className,
         )}

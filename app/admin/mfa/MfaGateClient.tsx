@@ -1,11 +1,12 @@
 'use client'
 
-import { AlertCircle, CheckCircle2, KeyRound, ShieldCheck } from 'lucide-react'
+import { KeyRound, ShieldCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
+import { Card, CardHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { createClient } from '@/utils/supabase/client'
@@ -104,12 +105,12 @@ export function MfaGateClient({
   return (
     <div className="max-w-xl space-y-5">
       <Card padding="lg" className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+        <CardHeader>
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
             <SectionLabel>Session assurance</SectionLabel>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant={currentLevel === 'aal2' ? 'available' : 'pending'}>
               Current: {currentLevel ?? 'aal1'}
             </Badge>
@@ -117,23 +118,10 @@ export function MfaGateClient({
               {mfaRequired ? 'Enforcement: ON' : 'Enforcement: Opt-in'}
             </Badge>
           </div>
-        </div>
+        </CardHeader>
 
-        {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-critical/30 bg-critical/5 px-3.5 py-2.5 text-sm text-critical"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
-        {success && (
-          <div className="flex items-start gap-2 rounded-lg border border-[#00B4B7] bg-success/20 px-3.5 py-2.5 text-sm font-medium text-[#062E2F]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{success}</span>
-          </div>
-        )}
+        {error && <AlertBanner variant="error">{error}</AlertBanner>}
+        {success && <AlertBanner variant="success">{success}</AlertBanner>}
 
         {verifiedFactor ? (
           <div className="space-y-4">
@@ -146,6 +134,7 @@ export function MfaGateClient({
               onChange={(e) => setCode(e.target.value)}
               placeholder="123456"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
             />
             <Button
@@ -163,7 +152,6 @@ export function MfaGateClient({
               Scan this QR code with your authenticator app, or enter the setup key manually, then enter the 6-digit code below.
             </p>
             <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-background p-4">
-              {/* Supabase returns an SVG data URI for TOTP QR enrollment */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={enrollData.qrCode}
@@ -182,6 +170,7 @@ export function MfaGateClient({
               onChange={(e) => setCode(e.target.value)}
               placeholder="123456"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
             />
             <Button

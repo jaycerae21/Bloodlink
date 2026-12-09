@@ -7,7 +7,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 
 export default function CheckEmailPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12">
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-12">
       <div className="mb-6">
         <Logo variant="full" size="md" priority />
       </div>

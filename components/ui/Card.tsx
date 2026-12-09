@@ -9,7 +9,7 @@ const paddingStyles: Record<NonNullable<CardProps['padding']>, string> = {
   none: '',
   sm: 'p-4',
   md: 'p-5 sm:p-6',
-  lg: 'p-6 sm:p-8',
+  lg: 'p-5 sm:p-8',
 }
 
 export function Card({
@@ -22,10 +22,9 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-surface text-foreground',
+        'min-w-0 rounded-lg border border-border bg-surface text-foreground',
         paddingStyles[padding],
-        interactive &&
-          'transition-all duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-sm',
+        interactive && 'hover-card transition-all duration-200',
         className,
       )}
       {...props}
@@ -42,7 +41,10 @@ export function CardHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('flex items-start justify-between gap-4 border-b border-border pb-4', className)}
+      className={cn(
+        'flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4',
+        className,
+      )}
       {...props}
     >
       {children}

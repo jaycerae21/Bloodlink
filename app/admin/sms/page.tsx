@@ -1,9 +1,12 @@
-import { AlertCircle, CheckCircle2, MessageSquare } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import SmsComposer from '@/app/admin/sms/SmsComposer'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { SMS_ADMIN_RATE_LIMIT_PER_HOUR, SMS_MAX_RECIPIENTS_PER_SEND } from '@/lib/constants'
 
@@ -36,45 +39,24 @@ export default async function AdminSmsPage({
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <SectionLabel>Communication</SectionLabel>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">
-            Send SMS to donors
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Select up to {SMS_MAX_RECIPIENTS_PER_SEND} consented donors who have not opted out. Opt-out instructions are appended automatically, and admins are limited to {SMS_ADMIN_RATE_LIMIT_PER_HOUR} SMS per hour.
-          </p>
-        </div>
-        {optedOutCount > 0 && (
-          <Badge variant="neutral">{optedOutCount} opted out (excluded)</Badge>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Communication"
+        title="Send SMS to donors"
+        description={`Select up to ${SMS_MAX_RECIPIENTS_PER_SEND} consented donors who have not opted out. Opt-out instructions are appended automatically, and admins are limited to ${SMS_ADMIN_RATE_LIMIT_PER_HOUR} SMS per hour.`}
+        actions={
+          optedOutCount > 0 ? (
+            <Badge variant="neutral">{optedOutCount} opted out (excluded)</Badge>
+          ) : undefined
+        }
+      />
 
-      {params.error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{params.error}</span>
-        </div>
-      )}
-      {params.sent && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-[#00B4B7] bg-success/20 px-4 py-3 text-sm font-medium text-[#062E2F]">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{params.sent}</span>
-        </div>
-      )}
+      {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
+      {params.sent && <AlertBanner variant="success">{params.sent}</AlertBanner>}
 
       {error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Could not load donors: {error.message}</span>
-        </div>
+        <AlertBanner variant="error">
+          Could not load donors: {error.message}
+        </AlertBanner>
       ) : smsDonors.length ? (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-8">
@@ -95,17 +77,7 @@ export default async function AdminSmsPage({
                         <span className="font-mono text-muted">
                           {new Date(log.created_at).toLocaleTimeString()}
                         </span>
-                        <Badge
-                          variant={
-                            log.status === 'sent'
-                              ? 'available'
-                              : log.status === 'failed'
-                                ? 'rejected'
-                                : 'neutral'
-                          }
-                        >
-                          {log.status}
-                        </Badge>
+                        <StatusBadge status={log.status} />
                       </div>
                     </li>
                   ))}

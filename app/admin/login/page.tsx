@@ -1,6 +1,7 @@
-import { AlertCircle, Shield } from 'lucide-react'
+import { Shield } from 'lucide-react'
 import Link from 'next/link'
 import { adminLogin } from '@/app/auth/actions'
+import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -16,17 +17,17 @@ export default async function AdminLoginPage({
   const params = await searchParams
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="grid min-h-screen lg:grid-cols-12">
+    <main className="min-h-[100dvh] bg-background text-foreground">
+      <div className="grid min-h-[100dvh] lg:grid-cols-12">
         {/* Left brand bar */}
         <aside className="hidden flex-col justify-between bg-primary p-10 text-white lg:col-span-5 lg:flex xl:p-12">
-          <Link href="/" className="inline-flex items-center">
+          <Link href="/" className="inline-flex min-h-[44px] items-center">
             <Logo variant="white" size="md" priority />
           </Link>
 
           <div className="max-w-sm space-y-4">
             <SectionLabel tone="white">Operations console</SectionLabel>
-            <h1 className="text-4xl font-bold tracking-tight text-white">
+            <h1 className="text-[clamp(2rem,3vw,2.5rem)] font-bold tracking-tight text-white">
               BloodLink Admin Desk
             </h1>
             <p className="text-sm leading-relaxed text-white/85">
@@ -41,9 +42,9 @@ export default async function AdminLoginPage({
         </aside>
 
         {/* Form column */}
-        <section className="flex flex-col justify-between px-5 py-8 sm:px-10 lg:col-span-7 lg:px-16 lg:py-10">
+        <section className="flex min-h-[100dvh] flex-col justify-between overflow-y-auto px-4 py-6 sm:px-10 sm:py-8 lg:col-span-7 lg:px-16 lg:py-10">
           <div className="mx-auto flex w-full max-w-md items-center justify-between gap-4">
-            <Link href="/" className="inline-flex items-center">
+            <Link href="/" className="inline-flex min-h-[44px] items-center">
               <Logo variant="full" size="sm" priority />
             </Link>
             <Badge variant="secondary">Admin access</Badge>
@@ -60,19 +61,16 @@ export default async function AdminLoginPage({
               </p>
 
               {params.error && (
-                <div
-                  role="alert"
-                  className="mt-5 flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-3.5 py-3 text-sm text-critical"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{params.error}</span>
-                </div>
+                <AlertBanner variant="error" className="mt-5">
+                  {params.error}
+                </AlertBanner>
               )}
 
               <form action={adminLogin} className="mt-6 space-y-4">
                 <Input
                   name="email"
                   type="email"
+                  inputMode="email"
                   label="Email"
                   placeholder="admin@example.com"
                   autoComplete="email"
@@ -98,10 +96,16 @@ export default async function AdminLoginPage({
           </div>
 
           <div className="mx-auto flex w-full max-w-md items-center justify-between border-t border-border pt-4 text-xs text-muted">
-            <Link href="/" className="font-medium text-secondary hover:underline">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center font-medium text-secondary hover:underline sm:min-h-0"
+            >
               Back to home
             </Link>
-            <Link href="/login" className="font-medium text-secondary hover:underline">
+            <Link
+              href="/login"
+              className="inline-flex min-h-[44px] items-center font-medium text-secondary hover:underline sm:min-h-0"
+            >
               Donor login
             </Link>
           </div>
