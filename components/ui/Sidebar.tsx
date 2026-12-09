@@ -26,9 +26,13 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import { useFormStatus } from 'react-dom'
 import { logout } from '@/app/auth/actions'
 import { Badge } from '@/components/ui/Badge'
+import { Loader, LoadingStatus } from '@/components/ui/Loader'
 import { Logo } from '@/components/ui/Logo'
+import { NavLink } from '@/components/ui/NavLink'
+import { useDelayedPending } from '@/hooks/useDelayedPending'
 import { cn } from '@/lib/cn'
 
 export type SidebarIconName =
@@ -151,8 +155,9 @@ function SidebarNavList({
 
         return (
           <li key={item.id} className="relative">
-            <Link
+            <NavLink
               href={item.href}
+              label={item.label}
               onClick={onNavigate}
               aria-current={active ? 'page' : undefined}
               aria-label={!expanded ? item.label : undefined}
@@ -163,44 +168,130 @@ function SidebarNavList({
                   : 'border-transparent font-medium text-foreground hover:bg-surface-muted',
               )}
             >
-              <Icon
-                className={cn(
-                  'h-5 w-5 shrink-0 transition-colors',
-                  active ? 'text-primary' : 'text-muted group-hover/item:text-foreground',
-                )}
-                aria-hidden="true"
-              />
-
-              <span
-                className={cn(
-                  'ml-3 flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 ease-out',
-                  expanded
-                    ? 'translate-x-0 opacity-100'
-                    : 'pointer-events-none w-0 -translate-x-1 opacity-0',
-                )}
-              >
-                <span className="truncate">{item.label}</span>
-                {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                  <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-                    {item.badgeCount}
+              {({ showLoader }) => (
+                <>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                    {showLoader ? (
+                      <Loader size="xs" />
+                    ) : (
+                      <Icon
+                        className={cn(
+                          'h-5 w-5 shrink-0 transition-colors',
+                          active
+                            ? 'text-primary'
+                            : 'text-muted group-hover/item:text-foreground',
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
                   </span>
-                )}
-              </span>
 
-              {/* Tooltip when collapsed on desktop */}
-              {showTooltips && !expanded && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-opacity duration-150 group-hover/item:opacity-100 group-focus-visible/item:opacity-100"
-                >
-                  {item.label}
-                </span>
+                  <span
+                    className={cn(
+                      'ml-3 flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 ease-out',
+                      expanded
+                        ? 'translate-x-0 opacity-100'
+                        : 'pointer-events-none w-0 -translate-x-1 opacity-0',
+                    )}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                      <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                        {item.badgeCount}
+                      </span>
+                    )}
+                  </span>
+
+                  {/* Tooltip when collapsed on desktop */}
+                  {showTooltips && !expanded && (
+                    <span
+                      role="tooltip"
+                      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-opacity duration-150 group-hover/item:opacity-100 group-focus-visible/item:opacity-100"
+                    >
+                      {item.label}
+                    </span>
+                  )}
+                </>
               )}
-            </Link>
+            </NavLink>
           </li>
         )
       })}
     </ul>
+  )
+}
+
+function SidebarLogoutButton({
+  variant,
+  expanded,
+  showTooltip,
+}: {
+  variant: 'rail' | 'drawer'
+  expanded?: boolean
+  showTooltip?: boolean
+}) {
+  const { pending } = useFormStatus()
+  const showLoader = useDelayedPending(pending, 120, 400)
+
+  if (variant === 'drawer') {
+    return (
+      <>
+        <button
+          type="submit"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-primary bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-60 cursor-pointer"
+        >
+          {showLoader ? (
+            <Loader size="xs" />
+          ) : (
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>{pending ? 'Logging out...' : 'Log out'}</span>
+        </button>
+        <LoadingStatus active={pending} message="Logging out" />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <button
+        type="submit"
+        disabled={pending}
+        aria-label="Log out"
+        aria-busy={pending || undefined}
+        className="group/item relative flex min-h-[44px] w-full items-center rounded-lg px-2.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:opacity-60 cursor-pointer"
+      >
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+          {showLoader ? (
+            <Loader size="xs" />
+          ) : (
+            <LogOut className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          )}
+        </span>
+        <span
+          className={cn(
+            'ml-3 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 ease-out',
+            expanded
+              ? 'translate-x-0 opacity-100'
+              : 'pointer-events-none w-0 -translate-x-1 opacity-0',
+          )}
+        >
+          {pending ? 'Logging out...' : 'Log out'}
+        </span>
+
+        {showTooltip && !expanded && (
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-opacity duration-150 group-hover/item:opacity-100 group-focus-visible/item:opacity-100"
+          >
+            Log out
+          </span>
+        )}
+      </button>
+      <LoadingStatus active={pending} message="Logging out" />
+    </>
   )
 }
 
@@ -429,32 +520,11 @@ export function Sidebar({
           </div>
 
           <form action={logout}>
-            <button
-              type="submit"
-              aria-label="Log out"
-              className="group/item relative flex min-h-[44px] w-full items-center rounded-lg px-2.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary cursor-pointer"
-            >
-              <LogOut className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-              <span
-                className={cn(
-                  'ml-3 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 ease-out',
-                  desktopExpanded
-                    ? 'translate-x-0 opacity-100'
-                    : 'pointer-events-none w-0 -translate-x-1 opacity-0',
-                )}
-              >
-                Log out
-              </span>
-
-              {hasFineHover && !desktopExpanded && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-opacity duration-150 group-hover/item:opacity-100 group-focus-visible/item:opacity-100"
-                >
-                  Log out
-                </span>
-              )}
-            </button>
+            <SidebarLogoutButton
+              variant="rail"
+              expanded={desktopExpanded}
+              showTooltip={hasFineHover}
+            />
           </form>
         </div>
       </aside>
@@ -524,13 +594,7 @@ export function Sidebar({
                 <p className="truncate text-xs text-muted">{user.email}</p>
               </div>
               <form action={logout}>
-                <button
-                  type="submit"
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-primary bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer"
-                >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  Log out
-                </button>
+                <SidebarLogoutButton variant="drawer" />
               </form>
             </div>
           </aside>

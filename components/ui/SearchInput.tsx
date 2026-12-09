@@ -1,8 +1,11 @@
 'use client'
 
-import { Loader2, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { Loader, LoadingStatus } from '@/components/ui/Loader'
+import { useReportPending } from '@/components/ui/NavigationPendingContext'
+import { useDelayedPending } from '@/hooks/useDelayedPending'
 import { cn } from '@/lib/cn'
 
 type SearchInputProps = {
@@ -30,8 +33,11 @@ export function SearchInput({
   const [value, setValue] = useState(urlValue)
   const [prevUrlValue, setPrevUrlValue] = useState(urlValue)
   const [isPending, startTransition] = useTransition()
+  const showInlineLoader = useDelayedPending(isPending)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const debounceTimerRef = useRef<number | null>(null)
+
+  useReportPending(isPending)
 
   if (urlValue !== prevUrlValue) {
     setPrevUrlValue(urlValue)
@@ -134,12 +140,8 @@ export function SearchInput({
         className="min-h-[46px] w-full rounded-lg border border-border-strong bg-surface py-2.5 pl-10 pr-20 text-base text-foreground placeholder:text-muted-subtle transition-[border-color,box-shadow] duration-150 focus:border-secondary focus:outline-none focus:ring-2 focus:ring-secondary/30 [&::-webkit-search-cancel-button]:hidden"
       />
       <div className="absolute inset-y-0 right-2 flex items-center gap-1.5">
-        {isPending && (
-          <Loader2
-            className="h-4 w-4 animate-spin text-secondary"
-            aria-label="Updating search results"
-          />
-        )}
+        {showInlineLoader && <Loader size="xs" />}
+        <LoadingStatus active={isPending} message="Updating search results" />
         {value ? (
           <button
             type="button"

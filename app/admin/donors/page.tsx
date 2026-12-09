@@ -7,6 +7,7 @@ import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
 import { DataTable, DataTableBody, DataTableHead } from '@/components/ui/DataTable'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { NavLink } from '@/components/ui/NavLink'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SearchInput } from '@/components/ui/SearchInput'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -160,13 +161,15 @@ export default async function AdminDonorsPage({
             {(['all', ...VERIFICATION_STATUSES] as const).map((ver) => {
               const active = selectedVerification === ver
               return (
-                <Link
+                <NavLink
                   key={ver}
                   href={buildFilterHref({
                     q: searchPlan.normalizedQuery,
                     verification: ver,
                     status: selectedStatus,
                   })}
+                  label={`${ver} verification`}
+                  showLoaderInSlot={false}
                   className={cn(
                     'inline-flex min-h-[36px] items-center rounded-md border px-2.5 py-1 text-xs font-medium capitalize transition-colors',
                     active
@@ -175,7 +178,7 @@ export default async function AdminDonorsPage({
                   )}
                 >
                   {ver}
-                </Link>
+                </NavLink>
               )
             })}
           </div>
@@ -187,13 +190,15 @@ export default async function AdminDonorsPage({
             {(['all', ...DONOR_STATUSES] as const).map((st) => {
               const active = selectedStatus === st
               return (
-                <Link
+                <NavLink
                   key={st}
                   href={buildFilterHref({
                     q: searchPlan.normalizedQuery,
                     verification: selectedVerification,
                     status: st,
                   })}
+                  label={`${st} donor status`}
+                  showLoaderInSlot={false}
                   className={cn(
                     'inline-flex min-h-[36px] items-center rounded-md border px-2.5 py-1 text-xs font-medium capitalize transition-colors',
                     active
@@ -202,7 +207,7 @@ export default async function AdminDonorsPage({
                   )}
                 >
                   {st}
-                </Link>
+                </NavLink>
               )
             })}
           </div>

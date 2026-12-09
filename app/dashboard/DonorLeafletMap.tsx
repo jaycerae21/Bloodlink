@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from 'react-leaflet'
 import { AlertBanner } from '@/components/ui/AlertBanner'
+import { Loader } from '@/components/ui/Loader'
 import {
   LeafletZoomControls,
   MANOLO_FORTICH_BOUNDS,
@@ -44,8 +45,9 @@ export default function DonorLeafletMap() {
         {!tilesLoaded && !tileError && (
           <div
             aria-hidden="true"
-            className="animate-shimmer pointer-events-none absolute inset-0 z-[10] flex items-center justify-center bg-surface-muted/80"
+            className="animate-shimmer pointer-events-none absolute inset-0 z-[10] flex flex-col items-center justify-center gap-2 bg-surface-muted/80"
           >
+            <Loader size="md" />
             <span className="rounded-md border border-border bg-surface/90 px-3 py-1.5 text-xs font-medium text-muted">
               Loading venue map tiles...
             </span>

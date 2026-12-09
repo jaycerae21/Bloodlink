@@ -1,5 +1,4 @@
 import { BarChart3, ClipboardList } from 'lucide-react'
-import Link from 'next/link'
 import { updateBloodRequestStatus } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
@@ -8,6 +7,7 @@ import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
 import { DataTable, DataTableBody, DataTableHead } from '@/components/ui/DataTable'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { NavLink } from '@/components/ui/NavLink'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -53,13 +53,15 @@ export default async function AdminRequestsPage({
         title="Blood requests"
         description="Approve, reject, or mark requests as fulfilled. Status updates automatically notify the requester via SMS."
         actions={
-          <Link
+          <NavLink
             href="/admin/reports"
+            label="Reports"
+            showLoaderInSlot={false}
             className={buttonStyles({ variant: 'outline', size: 'sm' })}
           >
-            <BarChart3 className="h-4 w-4" aria-hidden="true" />
-            View reports
-          </Link>
+            <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>View reports</span>
+          </NavLink>
         }
       />
 
@@ -78,9 +80,11 @@ export default async function AdminRequestsPage({
               : `/admin/requests?status=${tab.value}`
 
           return (
-            <Link
+            <NavLink
               key={tab.value}
               href={href}
+              label={tab.label}
+              showLoaderInSlot={false}
               className={cn(
                 'inline-flex min-h-[44px] items-center rounded-lg border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors sm:min-h-[36px]',
                 isActive
@@ -89,7 +93,7 @@ export default async function AdminRequestsPage({
               )}
             >
               {tab.label}
-            </Link>
+            </NavLink>
           )
         })}
       </div>

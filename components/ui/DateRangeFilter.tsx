@@ -1,12 +1,15 @@
 'use client'
 
-import { Calendar, Loader2, RotateCcw } from 'lucide-react'
+import { Calendar, RotateCcw } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useTransition } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Loader, LoadingStatus } from '@/components/ui/Loader'
+import { useReportPending } from '@/components/ui/NavigationPendingContext'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
+import { useDelayedPending } from '@/hooks/useDelayedPending'
 import { cn } from '@/lib/cn'
 import {
   BLOOD_REQUEST_STATUSES,
@@ -51,6 +54,9 @@ export function DateRangeFilter({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
+  const showLoader = useDelayedPending(isPending)
+
+  useReportPending(isPending)
 
   const applyParams = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString())
@@ -78,12 +84,8 @@ export function DateRangeFilter({
         <div className="flex items-center gap-2">
           <Calendar className="h-4 w-4 text-primary" aria-hidden="true" />
           <SectionLabel>Date range &amp; filters</SectionLabel>
-          {isPending && (
-            <Loader2
-              className="h-3.5 w-3.5 animate-spin text-secondary"
-              aria-label="Updating report filters"
-            />
-          )}
+          {showLoader && <Loader size="xs" />}
+          <LoadingStatus active={isPending} message="Updating report filters" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
