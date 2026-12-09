@@ -14,7 +14,7 @@ import { warmLottieAssets } from '@/lib/preload-loader'
 
 type NavigationPendingContextValue = {
   isAnyPending: boolean
-  showHeaderIndicator: boolean
+  showGlobalLoader: boolean
   setSourcePending: (sourceId: string, pending: boolean) => void
 }
 
@@ -47,15 +47,15 @@ export function NavigationPendingProvider({
   }, [])
 
   const isAnyPending = pendingIds.size > 0
-  const showHeaderIndicator = useDelayedPending(isAnyPending)
+  const showGlobalLoader = useDelayedPending(isAnyPending)
 
   const value = useMemo(
     () => ({
       isAnyPending,
-      showHeaderIndicator,
+      showGlobalLoader,
       setSourcePending,
     }),
-    [isAnyPending, showHeaderIndicator, setSourcePending],
+    [isAnyPending, showGlobalLoader, setSourcePending],
   )
 
   return (
