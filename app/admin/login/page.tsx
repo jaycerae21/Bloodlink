@@ -124,9 +124,8 @@ export default async function AdminLoginPage({
                   >
                     Admin login
                   </SubmitButton>
+                  <FormPendingBanner message="Signing you in..." />
                 </div>
-
-                <FormPendingBanner message="Signing you in..." />
               </form>
 
               <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-muted">
