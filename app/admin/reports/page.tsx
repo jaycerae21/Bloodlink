@@ -23,6 +23,7 @@ import { StatCard } from '@/components/ui/StatCard'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
+import { getEffectiveDonorCardStatus } from '@/lib/donor-cards'
 import {
   buildReportAnalytics,
   formatTurnaroundDuration,
@@ -78,15 +79,35 @@ export default async function AdminReportsPage({
   if (filters.urgency) requestQuery = requestQuery.eq('urgency', filters.urgency)
   if (filters.status) requestQuery = requestQuery.eq('status', filters.status)
 
-  // Fetch filtered requests and donor counts in parallel; never select medical_condition_details.
-  const [{ data: requestsData, error: requestsError }, { data: donorsData }] =
-    await Promise.all([
-      requestQuery,
-      supabase
-        .from('profiles')
-        .select('blood_type, verification_status')
-        .eq('role', 'donor'),
-    ])
+  // Fetch filtered requests, donor counts, and donor card counts in parallel; never select medical details or storage_path.
+  const [
+    { data: requestsData, error: requestsError },
+    { data: donorsData },
+    { data: cardStatusRows },
+  ] = await Promise.all([
+    requestQuery,
+    supabase
+      .from('profiles')
+      .select('blood_type, verification_status')
+      .eq('role', 'donor'),
+    supabase.from('donor_card_status_summary').select('status, expires_on'),
+  ])
+
+  const cardCounts = {
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    expired: 0,
+  }
+  for (const row of cardStatusRows ?? []) {
+    const eff = getEffectiveDonorCardStatus({
+      status: row.status as 'pending' | 'approved' | 'rejected',
+      expires_on: (row.expires_on as string | null) ?? null,
+    })
+    if (eff === 'pending' || eff === 'approved' || eff === 'rejected' || eff === 'expired') {
+      cardCounts[eff] += 1
+    }
+  }
 
   const requests = (requestsData ?? []) as ReportRequestRow[]
   const donors = (donorsData ?? []) as ReportDonorRow[]
@@ -501,22 +522,45 @@ export default async function AdminReportsPage({
         </CardHeader>
 
         <div className="mt-4 grid gap-6 lg:grid-cols-12">
-          <div className="space-y-2 lg:col-span-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-              Verification status
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {analytics.donorsByVerification.map((item) => (
-                <div
-                  key={item.status}
-                  className="rounded-lg border border-border bg-background p-3"
-                >
-                  <StatusBadge status={item.status} />
-                  <p className="mt-2 font-mono text-xl font-bold tabular-nums text-foreground">
-                    {item.count}
-                  </p>
-                </div>
-              ))}
+          <div className="space-y-4 lg:col-span-4">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                Verification status
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {analytics.donorsByVerification.map((item) => (
+                  <div
+                    key={item.status}
+                    className="rounded-lg border border-border bg-background p-3"
+                  >
+                    <StatusBadge status={item.status} />
+                    <p className="mt-2 font-mono text-xl font-bold tabular-nums text-foreground">
+                      {item.count}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                Donor cards (counts only)
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+                {(['approved', 'pending', 'rejected', 'expired'] as const).map(
+                  (key) => (
+                    <div
+                      key={key}
+                      className="rounded-lg border border-border bg-background p-2.5"
+                    >
+                      <StatusBadge status={key} />
+                      <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-foreground">
+                        {cardCounts[key]}
+                      </p>
+                    </div>
+                  ),
+                )}
+              </div>
             </div>
           </div>
 
