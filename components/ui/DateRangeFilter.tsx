@@ -3,6 +3,7 @@
 import { Calendar, Loader2, RotateCcw } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useTransition } from 'react'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
@@ -90,18 +91,19 @@ export function DateRangeFilter({
             {fromDate} to {toDate}
           </span>
           {hasCustomFilters && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<RotateCcw />}
               onClick={() =>
                 startTransition(() => {
                   router.replace(pathname, { scroll: false })
                 })
               }
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-secondary transition-colors hover:border-secondary hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
       </div>
