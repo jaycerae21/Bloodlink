@@ -5,6 +5,7 @@ import {
   isAdminMfaRequired,
   isAdminProfile,
   needsAdminMfaChallenge,
+  resolvePostLoginDestination,
   resolveProfileRole,
 } from '@/lib/roles'
 
@@ -44,5 +45,61 @@ describe('admin MFA helpers', () => {
     expect(needsAdminMfaChallenge({ currentLevel: 'aal1' }, false)).toBe(false)
     expect(needsAdminMfaChallenge({ currentLevel: 'aal1' }, true)).toBe(true)
     expect(needsAdminMfaChallenge({ currentLevel: 'aal2' }, true)).toBe(false)
+  })
+})
+
+describe('post-login routing order', () => {
+  it('routes admins first, then step 1 consent, then step 2 card upload, otherwise dashboard', () => {
+    expect(
+      resolvePostLoginDestination({
+        role: 'admin',
+        needsMfaChallenge: false,
+        hasConsent: false,
+        hasActiveCard: false,
+      }),
+    ).toBe('/admin')
+
+    expect(
+      resolvePostLoginDestination({
+        role: 'admin',
+        needsMfaChallenge: true,
+        hasConsent: true,
+        hasActiveCard: true,
+      }),
+    ).toBe('/admin/mfa')
+
+    expect(
+      resolvePostLoginDestination({
+        role: 'donor',
+        hasConsent: false,
+        hasActiveCard: false,
+      }),
+    ).toBe('/onboarding')
+
+    expect(
+      resolvePostLoginDestination({
+        role: 'donor',
+        hasConsent: true,
+        hasActiveCard: false,
+        isGraceActive: false,
+      }),
+    ).toBe('/onboarding?step=2')
+
+    expect(
+      resolvePostLoginDestination({
+        role: 'donor',
+        hasConsent: true,
+        hasActiveCard: false,
+        isGraceActive: true,
+      }),
+    ).toBe('/dashboard')
+
+    expect(
+      resolvePostLoginDestination({
+        role: 'donor',
+        hasConsent: true,
+        hasActiveCard: true,
+      }),
+    ).toBe('/dashboard')
   })
 })
