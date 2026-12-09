@@ -23,7 +23,10 @@ import { StatCard } from '@/components/ui/StatCard'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
-import { getEffectiveDonorCardStatus } from '@/lib/donor-cards'
+import {
+  getDonorVerification,
+  type DonorCardDbStatus,
+} from '@/lib/donor-cards'
 import {
   buildReportAnalytics,
   formatTurnaroundDuration,
@@ -79,7 +82,8 @@ export default async function AdminReportsPage({
   if (filters.urgency) requestQuery = requestQuery.eq('urgency', filters.urgency)
   if (filters.status) requestQuery = requestQuery.eq('status', filters.status)
 
-  // Fetch filtered requests, donor counts, and donor card counts in parallel; never select medical details or storage_path.
+  // Fetch filtered requests, donor profiles, and card status summaries in parallel;
+  // never select medical details, storage_path, images, or card numbers.
   const [
     { data: requestsData, error: requestsError },
     { data: donorsData },
@@ -88,29 +92,35 @@ export default async function AdminReportsPage({
     requestQuery,
     supabase
       .from('profiles')
-      .select('blood_type, verification_status')
+      .select('id, blood_type, verification_status, verification_grace_until')
       .eq('role', 'donor'),
-    supabase.from('donor_card_status_summary').select('status, expires_on'),
+    supabase
+      .from('donor_card_status_summary')
+      .select('donor_id, status, expires_on, verified_until'),
   ])
 
-  const cardCounts = {
-    pending: 0,
-    approved: 0,
-    rejected: 0,
-    expired: 0,
-  }
-  for (const row of cardStatusRows ?? []) {
-    const eff = getEffectiveDonorCardStatus({
-      status: row.status as 'pending' | 'approved' | 'rejected',
-      expires_on: (row.expires_on as string | null) ?? null,
-    })
-    if (eff === 'pending' || eff === 'approved' || eff === 'rejected' || eff === 'expired') {
-      cardCounts[eff] += 1
-    }
-  }
+  const cardByDonor = new Map(
+    (cardStatusRows ?? []).map((row) => [row.donor_id as string, row]),
+  )
 
   const requests = (requestsData ?? []) as ReportRequestRow[]
-  const donors = (donorsData ?? []) as ReportDonorRow[]
+  const donors: ReportDonorRow[] = (donorsData ?? []).map((donor) => {
+    const cardRow = cardByDonor.get(donor.id as string)
+    const verification = getDonorVerification(
+      donor,
+      cardRow
+        ? {
+            status: cardRow.status as DonorCardDbStatus,
+            expires_on: (cardRow.expires_on as string | null) ?? null,
+            verified_until: (cardRow.verified_until as string | null) ?? null,
+          }
+        : null,
+    )
+    return {
+      blood_type: (donor.blood_type as string | null) ?? null,
+      verification_status: verification.status,
+    }
+  })
   const analytics = buildReportAnalytics(requests, donors, filters)
 
   // Decision log rows (reviewed decisions by default, or all matching when pending explicitly selected)
@@ -522,49 +532,26 @@ export default async function AdminReportsPage({
         </CardHeader>
 
         <div className="mt-4 grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-4">
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                Verification status
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {analytics.donorsByVerification.map((item) => (
-                  <div
-                    key={item.status}
-                    className="rounded-lg border border-border bg-background p-3"
-                  >
-                    <StatusBadge status={item.status} />
-                    <p className="mt-2 font-mono text-xl font-bold tabular-nums text-foreground">
-                      {item.count}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                Donor cards (counts only)
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
-                {(['approved', 'pending', 'rejected', 'expired'] as const).map(
-                  (key) => (
-                    <div
-                      key={key}
-                      className="rounded-lg border border-border bg-background p-2.5"
-                    >
-                      <StatusBadge status={key} />
-                      <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-foreground">
-                        {cardCounts[key]}
-                      </p>
-                    </div>
-                  ),
-                )}
-              </div>
+          <div className="space-y-3 lg:col-span-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+              Verification status (counts only)
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {analytics.donorsByVerification.map((item) => (
+                <div
+                  key={item.status}
+                  className="rounded-lg border border-border bg-background p-3"
+                >
+                  <StatusBadge status={item.status} />
+                  <p className="mt-2 font-mono text-xl font-bold tabular-nums text-foreground">
+                    {item.count}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="space-y-2 lg:col-span-8">
+          <div className="space-y-2 lg:col-span-7">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
               Donors by blood type
             </p>
