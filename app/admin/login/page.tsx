@@ -6,6 +6,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
 import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
@@ -124,6 +125,8 @@ export default async function AdminLoginPage({
                     Admin login
                   </SubmitButton>
                 </div>
+
+                <FormPendingBanner message="Signing you in..." />
               </form>
 
               <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-muted">
