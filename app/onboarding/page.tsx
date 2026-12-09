@@ -1,5 +1,15 @@
+import { AlertCircle, ShieldCheck } from 'lucide-react'
+import Link from 'next/link'
 import { completeOnboarding } from '@/app/auth/actions'
 import { barangays } from '@/app/barangays'
+import { Badge } from '@/components/ui/Badge'
+import { SubmitButton } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
+import { Logo } from '@/components/ui/Logo'
+import { SectionLabel } from '@/components/ui/SectionLabel'
+import { Select } from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
 
 export default async function OnboardingPage({
   searchParams,
@@ -9,56 +19,158 @@ export default async function OnboardingPage({
   const params = await searchParams
 
   return (
-    <main className="min-h-screen bg-red-50 px-4 py-10 text-gray-900">
-      <div className="mx-auto max-w-3xl rounded-2xl bg-white p-8 shadow-sm ring-1 ring-red-100">
-        <p className="text-sm font-semibold uppercase tracking-[0.25em] text-red-600">Privacy and donor setup</p>
-        <h1 className="mt-3 text-3xl font-bold">Before you enter the dashboard</h1>
-        <p className="mt-2 text-gray-600">Please review how your information will be used under RA 10173, then complete your donor details.</p>
+    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6 lg:py-12">
+      <div className="mx-auto max-w-3xl">
+        <header className="mb-8 flex items-center justify-between gap-4 border-b border-border pb-5">
+          <Link href="/" className="inline-flex items-center">
+            <Logo variant="full" size="md" priority />
+          </Link>
+          <Badge variant="neutral">Donor onboarding</Badge>
+        </header>
 
-        {params.error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{params.error}</p>}
+        <Card className="animate-fade-up" padding="lg">
+          <SectionLabel>Privacy and donor setup</SectionLabel>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
+            Before you enter the dashboard
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+            Please review how your information will be used under RA 10173, then complete your donor details.
+          </p>
 
-        <form action={completeOnboarding} className="mt-8 space-y-5">
-          <div className="grid gap-5 md:grid-cols-2">
-            <label className="block"><span className="mb-1 block text-sm font-medium">Full name</span><input name="full_name" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5" /></label>
-            <label className="block"><span className="mb-1 block text-sm font-medium">Contact number</span><input name="contact_number" type="tel" required placeholder="09XXXXXXXXX" className="w-full rounded-xl border border-gray-300 px-3 py-2.5" /></label>
-            <label className="block"><span className="mb-1 block text-sm font-medium">Barangay</span><select name="barangay" defaultValue="" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5"><option value="" disabled>Select your barangay</option>{barangays.map((barangay) => <option key={barangay} value={barangay}>{barangay}</option>)}</select></label>
-            <label className="block"><span className="mb-1 block text-sm font-medium">Blood type (if known)</span><select name="blood_type" defaultValue="Unknown" className="w-full rounded-xl border border-gray-300 px-3 py-2.5"><option value="Unknown">I don&apos;t know / not sure</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => <option key={type}>{type}</option>)}</select><span className="mt-1 block text-xs text-gray-500">If you are unsure, choose “I don&apos;t know / not sure.” Blood type should be confirmed by medical staff.</span></label>
-          </div>
+          {params.error && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-2.5 rounded-lg border border-critical/30 bg-critical/5 px-4 py-3 text-sm text-critical"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{params.error}</span>
+            </div>
+          )}
 
-          <label className="block"><span className="mb-1 block text-sm font-medium">Availability</span><select name="availability" defaultValue="Weekends" className="w-full rounded-xl border border-gray-300 px-3 py-2.5"><option>Weekends</option><option>Weekdays</option><option>Any time</option><option>Only emergencies</option></select></label>
+          <form action={completeOnboarding} className="mt-8 space-y-6">
+            <div className="grid gap-5 md:grid-cols-2">
+              <Input
+                name="full_name"
+                label="Full name"
+                placeholder="Juan Dela Cruz"
+                required
+              />
+              <Input
+                name="contact_number"
+                type="tel"
+                label="Contact number"
+                placeholder="09XXXXXXXXX"
+                required
+              />
+              <Select
+                name="barangay"
+                label="Barangay"
+                defaultValue=""
+                required
+              >
+                <option value="" disabled>
+                  Select your barangay
+                </option>
+                {barangays.map((barangay) => (
+                  <option key={barangay} value={barangay}>
+                    {barangay}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                name="blood_type"
+                label="Blood type (if known)"
+                defaultValue="Unknown"
+                hint="If you are unsure, choose “I don't know / not sure.” Blood type should be confirmed by medical staff."
+              >
+                <option value="Unknown">I don&apos;t know / not sure</option>
+                {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => (
+                  <option key={type}>{type}</option>
+                ))}
+              </Select>
+            </div>
 
-          <section className="rounded-2xl border border-gray-200 p-5">
-            <h2 className="text-lg font-bold text-gray-900">Donation history and health</h2>
-            <div className="mt-4 space-y-4">
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium">How many times have you donated blood?</span>
-                <input name="previous_donation_count" type="number" min="0" step="1" defaultValue="0" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5" />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium">Do you have a medical condition you would like to disclose for donor coordination?</span>
-                <select name="medical_condition_status" defaultValue="" required className="w-full rounded-xl border border-gray-300 px-3 py-2.5">
-                  <option value="" disabled>Select an answer</option>
+            <Select
+              name="availability"
+              label="Availability"
+              defaultValue="Weekends"
+            >
+              <option>Weekends</option>
+              <option>Weekdays</option>
+              <option>Any time</option>
+              <option>Only emergencies</option>
+            </Select>
+
+            <section className="rounded-lg border border-border bg-background p-5">
+              <SectionLabel tone="secondary">Health background</SectionLabel>
+              <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-foreground">
+                Donation history and health
+              </h2>
+              <div className="mt-4 space-y-4">
+                <Input
+                  name="previous_donation_count"
+                  type="number"
+                  min={0}
+                  step={1}
+                  defaultValue="0"
+                  label="How many times have you donated blood?"
+                  required
+                />
+                <Select
+                  name="medical_condition_status"
+                  label="Do you have a medical condition you would like to disclose for donor coordination?"
+                  defaultValue=""
+                  required
+                >
+                  <option value="" disabled>
+                    Select an answer
+                  </option>
                   <option value="yes">Yes</option>
                   <option value="no">No</option>
                   <option value="prefer_not_to_say">Prefer not to say</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium">If yes, share a brief note (optional)</span>
-                <textarea name="medical_condition_details" maxLength={1000} rows={3} className="w-full rounded-xl border border-gray-300 px-3 py-2.5" />
-                <span className="mt-1 block text-xs text-gray-500">Share only information relevant to donation coordination. This is not a medical assessment.</span>
+                </Select>
+                <Textarea
+                  name="medical_condition_details"
+                  label="If yes, share a brief note (optional)"
+                  maxLength={1000}
+                  rows={3}
+                  hint="Share only information relevant to donation coordination. This is not a medical assessment."
+                />
+              </div>
+            </section>
+
+            <div className="rounded-lg border border-primary/25 bg-primary/[0.04] p-5">
+              <div className="flex items-center gap-2 text-primary">
+                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                <h2 className="text-base font-bold tracking-tight">
+                  RA 10173 - Data Privacy Act of 2012
+                </h2>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-foreground/85">
+                We collect your name, contact details, barangay, blood type if known, availability, donation history, and any health information you choose to disclose to coordinate blood donation and emergency response. Health information is sensitive personal information and will be used only for donor coordination. You may choose not to disclose a medical condition.
+              </p>
+              <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm font-medium text-foreground">
+                <input
+                  name="consent"
+                  type="checkbox"
+                  required
+                  className="mt-0.5 h-4 w-4 rounded border-border-strong accent-primary"
+                />
+                <span>
+                  I have read this notice and consent to the collection and use of my information under RA 10173.
+                </span>
               </label>
             </div>
-          </section>
 
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
-            <h2 className="text-lg font-bold text-red-700">RA 10173 - Data Privacy Act of 2012</h2>
-            <p className="mt-3 text-sm leading-6 text-gray-700">We collect your name, contact details, barangay, blood type if known, availability, donation history, and any health information you choose to disclose to coordinate blood donation and emergency response. Health information is sensitive personal information and will be used only for donor coordination. You may choose not to disclose a medical condition.</p>
-            <label className="mt-4 flex items-start gap-3 text-sm text-gray-700"><input name="consent" type="checkbox" required className="mt-1 h-4 w-4" /><span>I have read this notice and consent to the collection and use of my information under RA 10173.</span></label>
-          </div>
-
-          <button type="submit" className="w-full rounded-xl bg-red-600 px-4 py-3 font-medium text-white hover:bg-red-700">Accept and continue to dashboard</button>
-        </form>
+            <SubmitButton
+              className="w-full"
+              size="lg"
+              pendingText="Saving donor profile..."
+            >
+              Accept and continue to dashboard
+            </SubmitButton>
+          </form>
+        </Card>
       </div>
     </main>
   )
