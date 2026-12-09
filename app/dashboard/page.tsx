@@ -4,6 +4,11 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireConsentedDonor } from '@/lib/auth'
+import { DONOR_CARD_BUCKET } from '@/lib/constants'
+import {
+  isVerifiedDonorCardRequired,
+  type DonorCardSummary,
+} from '@/lib/donor-cards'
 
 const validTabs: DonorTabId[] = [
   'overview',
@@ -14,6 +19,10 @@ const validTabs: DonorTabId[] = [
   'map',
 ]
 
+type ActiveDonorCardRow = DonorCardSummary & {
+  storage_path: string
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -22,6 +31,7 @@ export default async function DashboardPage({
     request?: string
     profile?: string
     data_request?: string
+    card?: string
     tab?: string
   }>
 }) {
@@ -32,7 +42,7 @@ export default async function DashboardPage({
     ? (params.tab as DonorTabId)
     : params.request === 'success'
       ? 'requests'
-      : params.data_request === 'submitted'
+      : params.data_request === 'submitted' || params.card
         ? 'profile'
         : 'overview'
 
@@ -40,6 +50,7 @@ export default async function DashboardPage({
     { data: healthDetailRow, error: profileLoadError },
     { data: myRequests },
     { data: myDataRequests },
+    { data: activeCardRow },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -56,7 +67,31 @@ export default async function DashboardPage({
       .select('id, request_type, status, created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('donor_cards')
+      .select(
+        'id, status, card_number, issued_date, expires_on, rejection_reason, reviewed_at, created_at, updated_at, storage_path',
+      )
+      .eq('donor_id', user.id)
+      .is('superseded_at', null)
+      .maybeSingle<ActiveDonorCardRow>(),
   ])
+
+  let donorCard: DonorCardSummary | null = null
+  let donorCardSignedUrl: string | null = null
+
+  if (activeCardRow) {
+    // Strip storage_path before passing props to client components.
+    const { storage_path: storagePath, ...safeCard } = activeCardRow
+    donorCard = safeCard
+
+    if (storagePath) {
+      const { data: signed } = await supabase.storage
+        .from(DONOR_CARD_BUCKET)
+        .createSignedUrl(storagePath, 180)
+      donorCardSignedUrl = signed?.signedUrl ?? null
+    }
+  }
 
   const userFullName =
     profile.full_name ?? (user.email ? user.email.split('@')[0] : 'Donor')
@@ -69,7 +104,7 @@ export default async function DashboardPage({
       <PageHeader
         eyebrow="Donor portal"
         title="Donor Dashboard"
-        description="Manage your availability, track submitted blood requests, and review Manolo Fortich donation venues."
+        description="Manage your availability, verify your donor card, track blood requests, and view Manolo Fortich donation venues."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={profile.donor_status} />
@@ -97,6 +132,16 @@ export default async function DashboardPage({
           Your data privacy request has been logged for review.
         </AlertBanner>
       )}
+      {params.card === 'uploaded' && (
+        <AlertBanner variant="success">
+          Your donor card was uploaded and queued for administrator verification.
+        </AlertBanner>
+      )}
+      {params.card === 'removed' && (
+        <AlertBanner variant="success">
+          Your donor card was removed from your profile.
+        </AlertBanner>
+      )}
 
       <Suspense fallback={null}>
         <DonorDashboard
@@ -119,6 +164,9 @@ export default async function DashboardPage({
           myRequests={myRequests ?? []}
           myDataRequests={myDataRequests ?? []}
           profileLoadError={profileLoadError?.message ?? null}
+          donorCard={donorCard}
+          donorCardSignedUrl={donorCardSignedUrl}
+          requireVerifiedCard={isVerifiedDonorCardRequired()}
         />
       </Suspense>
     </section>
