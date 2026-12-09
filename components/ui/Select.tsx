@@ -1,4 +1,7 @@
+'use client'
+
 import { ChevronDown } from 'lucide-react'
+import { useId } from 'react'
 import { cn } from '@/lib/cn'
 
 type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement> & {
@@ -18,11 +21,14 @@ export function Select({
   children,
   ...props
 }: SelectProps) {
+  const generatedId = useId()
+  const selectId = id ?? generatedId
+
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5 text-left">
       {label && (
         <label
-          htmlFor={id}
+          htmlFor={selectId}
           className="block text-xs font-semibold uppercase tracking-[0.12em] text-muted"
         >
           {label}
@@ -30,14 +36,16 @@ export function Select({
       )}
       <div className="relative">
         <select
-          id={id}
+          id={selectId}
           aria-invalid={error ? 'true' : undefined}
           className={cn(
-            'w-full appearance-none rounded-lg border bg-surface pr-9 text-foreground transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted',
+            'w-full appearance-none rounded-lg border bg-surface pr-9 text-foreground transition-[border-color,box-shadow,background-color] duration-150 focus:border-secondary focus:outline-none focus:ring-2 focus:ring-secondary/30 disabled:cursor-not-allowed disabled:bg-surface-muted',
             compact
               ? 'min-h-[44px] px-3 py-2 text-base sm:min-h-[36px] sm:px-2.5 sm:py-1.5 sm:text-xs'
-              : 'min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm',
-            error ? 'border-critical focus:border-critical focus:ring-critical/15' : 'border-border-strong',
+              : 'min-h-[46px] px-3.5 py-2.5 text-base',
+            error
+              ? 'border-primary focus:border-primary focus:ring-primary/25'
+              : 'border-border-strong',
             className,
           )}
           {...props}
@@ -52,8 +60,12 @@ export function Select({
           aria-hidden="true"
         />
       </div>
-      {hint && !error && <p className="text-xs text-muted">{hint}</p>}
-      {error && <p className="text-xs font-medium text-critical">{error}</p>}
+      {hint && !error && <p className="text-xs leading-relaxed text-muted">{hint}</p>}
+      {error && (
+        <p role="alert" className="text-xs font-medium text-primary">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

@@ -37,31 +37,30 @@ export default async function OnboardingPage({
     profile?.barangay ?? (user.user_metadata?.barangay as string | undefined) ?? ''
 
   return (
-    <main className="min-h-[100dvh] bg-background px-4 py-8 text-foreground sm:px-6 lg:py-12">
+    <main className="min-h-[100dvh] bg-background px-2 py-4 text-foreground sm:px-6 sm:py-10 lg:py-12">
       <div className="mx-auto max-w-3xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <Link href="/" className="inline-flex min-h-[44px] items-center">
-            <Logo variant="full" size="md" priority />
-          </Link>
-          <Badge variant="neutral">Donor onboarding</Badge>
-        </header>
+        <Card className="animate-fade-up p-5 text-left sm:p-8 lg:p-9" padding="none">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+            >
+              <Logo variant="full" size="md" priority />
+            </Link>
+            <Badge variant="neutral">Donor onboarding</Badge>
+          </div>
 
-        <Card className="animate-fade-up" padding="lg">
-          <SectionLabel>Privacy and donor setup</SectionLabel>
-          <h1 className="mt-2 text-[clamp(1.5rem,2.5vw,2rem)] font-bold tracking-tight text-foreground">
-            Before you enter the dashboard
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Please review how your information will be used under RA 10173, then complete your donor details.
-          </p>
+          <div className="mt-6 space-y-1.5 text-left">
+            <SectionLabel>Privacy and donor setup</SectionLabel>
+            <h1 className="text-[clamp(1.5rem,2.5vw,2rem)] font-bold leading-tight tracking-tight text-foreground">
+              Before you enter the dashboard
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted">
+              Please review how your information will be used under RA 10173, then complete your donor details.
+            </p>
+          </div>
 
-          {params.error && (
-            <AlertBanner variant="error" className="mt-6">
-              {params.error}
-            </AlertBanner>
-          )}
-
-          <form action={completeOnboarding} className="mt-8 space-y-6">
+          <form action={completeOnboarding} className="mt-6 space-y-6">
             <div className="grid gap-5 md:grid-cols-2">
               <Input
                 name="full_name"
@@ -178,13 +177,17 @@ export default async function OnboardingPage({
                   name="consent"
                   type="checkbox"
                   required
-                  className="mt-1 h-4 w-4 shrink-0 rounded border-border-strong accent-primary"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-border-strong accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
                 />
                 <span>
                   I have read this notice and consent to the collection and use of my information under RA 10173.
                 </span>
               </label>
             </div>
+
+            {params.error && (
+              <AlertBanner variant="error">{params.error}</AlertBanner>
+            )}
 
             <SubmitButton
               className="w-full"

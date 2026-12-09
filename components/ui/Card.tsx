@@ -9,7 +9,7 @@ const paddingStyles: Record<NonNullable<CardProps['padding']>, string> = {
   none: '',
   sm: 'p-4',
   md: 'p-5 sm:p-6',
-  lg: 'p-5 sm:p-8',
+  lg: 'p-5 sm:p-8 lg:p-9',
 }
 
 export function Card({
@@ -22,7 +22,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'min-w-0 rounded-lg border border-border bg-surface text-foreground',
+        'min-w-0 rounded-lg border border-border bg-surface text-foreground shadow-xs',
         paddingStyles[padding],
         interactive && 'hover-card transition-all duration-200',
         className,
