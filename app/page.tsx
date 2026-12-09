@@ -7,7 +7,9 @@ import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
-import { isAdminProfile } from '@/lib/roles'
+import { CONSENT_POLICY_VERSION } from '@/lib/constants'
+import { getDonorVerification } from '@/lib/donor-cards'
+import { resolvePostLoginDestination, resolveProfileRole } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/server'
 
 export default async function Home() {
@@ -15,13 +17,37 @@ export default async function Home() {
   const { data } = await supabase.auth.getUser()
 
   if (data.user) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', data.user.id)
-      .maybeSingle()
+    const [{ data: profile }, { data: consentRecord }, { data: activeCard }] =
+      await Promise.all([
+        supabase
+          .from('profiles')
+          .select('role, verification_status, verification_grace_until')
+          .eq('id', data.user.id)
+          .maybeSingle(),
+        supabase
+          .from('consent_records')
+          .select('id')
+          .eq('user_id', data.user.id)
+          .eq('policy_version', CONSENT_POLICY_VERSION)
+          .maybeSingle(),
+        supabase
+          .from('donor_cards')
+          .select('status, expires_on, verified_until')
+          .eq('donor_id', data.user.id)
+          .is('superseded_at', null)
+          .maybeSingle(),
+      ])
 
-    redirect(isAdminProfile(profile) ? '/admin' : '/dashboard')
+    const role = resolveProfileRole(profile)
+    const verification = getDonorVerification(profile, activeCard ?? null)
+    redirect(
+      resolvePostLoginDestination({
+        role,
+        hasConsent: Boolean(consentRecord),
+        hasActiveCard: verification.hasActiveCard,
+        isGraceActive: verification.isGraceActive,
+      }),
+    )
   }
 
   const steps = [
