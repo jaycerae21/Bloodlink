@@ -72,8 +72,8 @@ export default function DotLottieCanvas({
       width={sizePx}
       height={sizePx}
       style={{
-        width: sizePx,
-        height: sizePx,
+        width: '100%',
+        height: '100%',
         backgroundColor: 'transparent',
         display: 'block',
       }}

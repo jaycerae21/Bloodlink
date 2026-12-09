@@ -4,7 +4,7 @@ import { Menu } from 'lucide-react'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
-import { Loader, LoadingStatus } from '@/components/ui/Loader'
+import { CenteredScreenLoader } from '@/components/ui/Loader'
 import { Logo } from '@/components/ui/Logo'
 import {
   NavigationPendingProvider,
@@ -25,38 +25,15 @@ type AppShellProps = {
   children: React.ReactNode
 }
 
-function GlobalNavIndicator({ mobile = false }: { mobile?: boolean }) {
+function GlobalCenteredLoader() {
   const ctx = useNavigationPending()
-  const show = Boolean(ctx?.showHeaderIndicator)
-  const active = Boolean(ctx?.isAnyPending)
-
-  if (mobile) {
-    return (
-      <>
-        <LoadingStatus active={active} message="Loading page" />
-        {show && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted px-2 py-1 text-[11px] font-semibold text-foreground"
-          >
-            <Loader size="sm" />
-            <span className="hidden sm:inline">Loading</span>
-          </span>
-        )}
-      </>
-    )
-  }
-
-  if (!show) return null
-
   return (
-    <div
-      aria-hidden="true"
-      className="no-print pointer-events-none fixed right-6 top-3.5 z-30 hidden items-center gap-2 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm backdrop-blur-xs md:inline-flex"
-    >
-      <Loader size="sm" />
-      <span>Loading</span>
-    </div>
+    <CenteredScreenLoader
+      visible={Boolean(ctx?.showGlobalLoader)}
+      active={Boolean(ctx?.isAnyPending)}
+      message="Loading"
+      withSidebarOffset
+    />
   )
 }
 
@@ -85,8 +62,8 @@ export function AppShell({
           returnFocusRef={menuButtonRef}
         />
 
-        {/* Desktop global navigation pill (outside content/skeleton area, below sidebar expand z-40) */}
-        <GlobalNavIndicator />
+        {/* Screen-centered transparent navigation loader (above skeletons, below sidebar overlay/drawers) */}
+        <GlobalCenteredLoader />
 
         {/* Mobile Compact Sticky Top Bar (< md) */}
         <header
@@ -106,7 +83,6 @@ export function AppShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <GlobalNavIndicator mobile />
               <Badge variant={user.roleVariant ?? 'neutral'}>{user.roleLabel}</Badge>
               <button
                 ref={menuButtonRef}

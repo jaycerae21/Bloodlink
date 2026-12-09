@@ -337,9 +337,8 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                       >
                         Log in
                       </SubmitButton>
+                      <FormPendingBanner message="Signing you in..." />
                     </div>
-
-                    <FormPendingBanner message="Signing you in..." />
                   </form>
                 </div>
 
@@ -429,9 +428,8 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                       >
                         Sign up as a donor
                       </SubmitButton>
+                      <FormPendingBanner message="Creating your account..." />
                     </div>
-
-                    <FormPendingBanner message="Creating your account..." />
                   </form>
                 </div>
               </div>
