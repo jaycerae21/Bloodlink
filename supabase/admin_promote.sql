@@ -12,11 +12,15 @@ declare
   target_email text := 'admin@example.com';
   target_user_id uuid;
   target_full_name text;
+  target_contact text;
+  target_barangay text;
 begin
   select
     id,
-    coalesce(nullif(trim(raw_user_meta_data ->> 'full_name'), ''), 'BloodLink Administrator')
-  into target_user_id, target_full_name
+    coalesce(nullif(trim(raw_user_meta_data ->> 'full_name'), ''), 'BloodLink Administrator'),
+    coalesce(nullif(trim(raw_user_meta_data ->> 'contact_number'), ''), '09000000000'),
+    coalesce(nullif(trim(raw_user_meta_data ->> 'barangay'), ''), 'Tankulan')
+  into target_user_id, target_full_name, target_contact, target_barangay
   from auth.users
   where lower(email) = lower(target_email)
   limit 1;
@@ -25,8 +29,28 @@ begin
     raise exception 'No auth.users account found for email: %', target_email;
   end if;
 
-  insert into public.profiles (id, email, full_name, role, verification_status, donor_status)
-  values (target_user_id, target_email, target_full_name, 'admin', 'approved', 'active')
+  insert into public.profiles (
+    id,
+    email,
+    full_name,
+    contact_number,
+    barangay,
+    blood_type,
+    role,
+    verification_status,
+    donor_status
+  )
+  values (
+    target_user_id,
+    target_email,
+    target_full_name,
+    target_contact,
+    target_barangay,
+    'Unknown',
+    'admin',
+    'approved',
+    'active'
+  )
   on conflict (id) do update
     set role = 'admin',
         verification_status = 'approved',
