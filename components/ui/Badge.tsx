@@ -16,14 +16,14 @@ type BadgeProps = React.HTMLAttributes<HTMLSpanElement> & {
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  pending: 'border-amber-300 bg-amber-100 text-amber-950',
-  approved: 'border-[#00B4B7] bg-success text-[#062E2F]',
-  available: 'border-[#00B4B7] bg-success text-[#062E2F]',
-  rejected: 'border-[#961B1B] bg-primary text-white',
-  fulfilled: 'border-[#3A6D99] bg-secondary text-white',
-  secondary: 'border-[#3A6D99] bg-secondary text-white',
-  urgent: 'border-[#CC0000] bg-critical text-white',
-  accent: 'border-[#D93B00] bg-accent text-white',
+  pending: 'border-pending-border bg-pending-bg text-pending-ink',
+  approved: 'border-success-border bg-success text-success-ink',
+  available: 'border-success-border bg-success text-success-ink',
+  rejected: 'border-primary-hover bg-primary text-white',
+  fulfilled: 'border-secondary-hover bg-secondary text-white',
+  secondary: 'border-secondary-hover bg-secondary text-white',
+  urgent: 'border-critical-hover bg-critical text-white',
+  accent: 'border-accent-border bg-accent text-white',
   neutral: 'border-border bg-surface-muted text-foreground',
 }
 
@@ -36,7 +36,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold tracking-wide',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold tracking-wide',
         variantStyles[variant],
         className,
       )}

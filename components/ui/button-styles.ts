@@ -12,19 +12,19 @@ const variantStyles: Record<ButtonVariant, string> = {
   primary:
     'bg-primary text-white border border-primary hover:bg-primary-hover hover:border-primary-hover',
   secondary:
-    'bg-secondary text-white border border-secondary hover:bg-[#3A6D99] hover:border-[#3A6D99]',
+    'bg-secondary text-white border border-secondary hover:bg-secondary-hover hover:border-secondary-hover',
   outline:
     'bg-surface text-foreground border border-border-strong hover:border-primary hover:text-primary',
   ghost:
     'bg-transparent text-foreground border border-transparent hover:bg-surface-muted',
   critical:
-    'bg-critical text-white border border-critical hover:bg-[#D90000] hover:border-[#D90000]',
+    'bg-critical text-white border border-critical hover:bg-critical-hover hover:border-critical-hover',
 }
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-10 px-4 text-sm',
-  lg: 'h-11 px-5 text-sm',
+  sm: 'min-h-[44px] sm:min-h-[36px] px-3 text-xs',
+  md: 'min-h-[44px] px-4 text-sm',
+  lg: 'min-h-[48px] px-5 text-sm',
 }
 
 export function buttonStyles({

@@ -13,9 +13,20 @@
   --primary: #B22222;
   --primary-hover: #961B1B;
   --critical: #FF0000;
+  --critical-hover: #D90000;
   --accent: #FF4500;
+  --accent-border: #D93B00;
   --success: #00CED1;
+  --success-border: #00B4B7;
+  --success-ink: #062E2F;
   --secondary: #4682B4;
+  --secondary-hover: #3A6D99;
+  --pending-bg: #FEF3C7;
+  --pending-border: #FCD34D;
+  --pending-ink: #78350F;
+  --radius-ui: 0.5rem;
+  --rail-collapsed: 64px;
+  --rail-expanded: 240px;
 }
 
 @theme inline {
@@ -30,17 +41,39 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-critical: var(--critical);
+  --color-critical-hover: var(--critical-hover);
   --color-accent: var(--accent);
+  --color-accent-border: var(--accent-border);
   --color-success: var(--success);
+  --color-success-border: var(--success-border);
+  --color-success-ink: var(--success-ink);
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-pending-bg: var(--pending-bg);
+  --color-pending-border: var(--pending-border);
+  --color-pending-ink: var(--pending-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+}
+
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes fade-up {
@@ -73,7 +106,7 @@ body {
 }
 
 .animate-fade-up {
-  animation: fade-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-shimmer {
@@ -83,10 +116,18 @@ body {
 }
 
 .animate-map-in {
-  animation: map-fade-in 0.45s ease-out both;
+  animation: map-fade-in 0.4s ease-out both;
 }
 
-/* Keep Leaflet panes beneath sticky navigation headers */
+@media (hover: hover) {
+  .hover-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: 0 2px 8px rgba(17, 17, 17, 0.06);
+  }
+}
+
+/* Keep Leaflet panes beneath fixed sidebar and sticky headers */
 .leaflet-container {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   z-index: 0;
