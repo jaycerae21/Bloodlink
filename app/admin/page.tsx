@@ -15,23 +15,55 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatCard } from '@/components/ui/StatCard'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
+import { getDonorVerification, type DonorCardDbStatus } from '@/lib/donor-cards'
 
 export default async function AdminPage() {
   const { supabase } = await requireAdmin()
-  const [{ data: requests }, { data: donors }] = await Promise.all([
-    supabase.from('blood_requests').select('status, urgency, blood_type, units_needed'),
-    supabase.from('profiles').select('id, verification_status, donor_status').eq('role', 'donor'),
-  ])
+  const [{ data: requests }, { data: donors }, { data: cardRows }] =
+    await Promise.all([
+      supabase.from('blood_requests').select('status, urgency, blood_type, units_needed'),
+      supabase
+        .from('profiles')
+        .select('id, verification_status, verification_grace_until, donor_status')
+        .eq('role', 'donor'),
+      supabase
+        .from('donor_card_status_summary')
+        .select('donor_id, status, expires_on, verified_until'),
+    ])
+
+  const cardByDonor = new Map(
+    (cardRows ?? []).map((row) => [row.donor_id as string, row]),
+  )
+
+  const verifiedList = (donors ?? []).map((donor) => {
+    const cardRow = cardByDonor.get(donor.id)
+    const verification = getDonorVerification(
+      donor,
+      cardRow
+        ? {
+            status: cardRow.status as DonorCardDbStatus,
+            expires_on: (cardRow.expires_on as string | null) ?? null,
+            verified_until: (cardRow.verified_until as string | null) ?? null,
+          }
+        : null,
+    )
+    return { donor, verification }
+  })
 
   const totalRequests = requests?.length ?? 0
   const pendingRequests = requests?.filter((request) => request.status === 'pending') ?? []
   const urgentPendingCount = pendingRequests.filter((request) => request.urgency !== 'normal').length
   const approvedRequestsCount = requests?.filter((request) => request.status === 'approved').length ?? 0
   const fulfilledRequestsCount = requests?.filter((request) => request.status === 'fulfilled').length ?? 0
-  const approvedDonors =
-    donors?.filter((donor) => (donor.verification_status ?? 'pending') === 'approved').length ?? 0
-  const activeDonors =
-    donors?.filter((donor) => (donor.donor_status ?? 'active') === 'active').length ?? 0
+  const approvedDonors = verifiedList.filter((item) => item.verification.isVerified).length
+  const pendingVerifications = verifiedList.filter(
+    (item) => item.verification.status === 'pending',
+  ).length
+  const activeDonors = verifiedList.filter(
+    (item) =>
+      (item.donor.donor_status ?? 'active') === 'active' &&
+      item.verification.isVerified,
+  ).length
   const totalDonors = donors?.length ?? 0
 
   const metrics = [
@@ -58,16 +90,19 @@ export default async function AdminPage() {
       span: 'lg:col-span-2',
     },
     {
-      label: 'Approved donors',
+      label: 'Verified donors',
       value: approvedDonors,
-      sub: `of ${totalDonors} registered`,
+      sub:
+        pendingVerifications > 0
+          ? `${pendingVerifications} awaiting card review`
+          : `of ${totalDonors} registered`,
       tone: 'secondary' as const,
       span: 'lg:col-span-2',
     },
     {
-      label: 'Active donors',
+      label: 'Active verified',
       value: activeDonors,
-      sub: 'Available for coordination',
+      sub: 'Verified & available',
       tone: 'default' as const,
       span: 'sm:col-span-2 lg:col-span-2',
     },
