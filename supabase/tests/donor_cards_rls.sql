@@ -110,7 +110,23 @@ begin
     raise exception 'TEST FAILED: Donor A uploaded into Donor B storage folder';
   end if;
 
-  -- Switch to Admin: can read Donor A/B cards, storage objects, and approve Card A
+  -- Switch to Admin: can read Donor A/B cards, storage objects, and review via transactional RPC
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', donor_a_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  blocked := false;
+  begin
+    perform public.review_donor_card(donor_a_id, card_a_id, 'approved', null, null, null, false);
+  exception when insufficient_privilege then
+    blocked := true;
+  end;
+  if not blocked then
+    raise exception 'TEST FAILED: Non-admin donor A was able to call review_donor_card()';
+  end if;
+
+  -- Switch to Admin: call transactional review_donor_card() and verify atomic sync
   perform set_config('request.jwt.claims', json_build_object(
     'sub', admin_id::text,
     'role', 'authenticated'
@@ -121,16 +137,53 @@ begin
     raise exception 'TEST FAILED: Admin could not read Donor B storage object';
   end if;
 
-  update public.donor_cards
-  set status = 'approved',
-      reviewed_by = admin_id,
-      reviewed_at = now()
-  where id = card_a_id;
+  perform public.review_donor_card(donor_a_id, card_a_id, 'approved', null, 'DC-9999', null, true);
 
-  insert into public.admin_audit_log (admin_id, action, target_type, target_id, old_status, new_status)
-  values (admin_id, 'approve_donor_card', 'donor_card', card_a_id, 'pending', 'approved');
+  select count(*) into row_count
+  from public.profiles p
+  join public.donor_cards dc on dc.donor_id = p.id
+  where p.id = donor_a_id
+    and p.verification_status = 'approved'
+    and dc.id = card_a_id
+    and dc.status = 'approved'
+    and dc.card_number = 'DC-9999'
+    and dc.verified_until is not null;
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: review_donor_card() did not atomically update card and profile';
+  end if;
 
-  raise notice 'ALL DONOR CARD RLS & STORAGE TESTS PASSED.';
+  -- Replacing card as Donor A resets both card status and profiles.verification_status to pending
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', donor_a_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  insert into public.donor_cards (donor_id, storage_path, card_number)
+  values (donor_a_id, donor_a_id::text || '/third-card.webp', 'DC-1003')
+  returning id into card_a_id;
+
+  select count(*) into row_count
+  from public.profiles p
+  join public.donor_cards dc on dc.donor_id = p.id
+  where p.id = donor_a_id
+    and p.verification_status = 'pending'
+    and dc.id = card_a_id
+    and dc.status = 'pending'
+    and dc.verified_until is null;
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: Replacing card did not reset profile verification_status to pending';
+  end if;
+
+  -- Deleting active card as Donor A resets profile verification_status back to unverified
+  delete from public.donor_cards where donor_id = donor_a_id;
+  select count(*) into row_count
+  from public.profiles
+  where id = donor_a_id and verification_status = 'unverified';
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: Deleting card did not reset profile verification_status to unverified';
+  end if;
+
+  raise notice 'ALL DONOR CARD RLS, RPC & STORAGE TESTS PASSED.';
 end $$;
 
 rollback;
