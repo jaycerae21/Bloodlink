@@ -3,7 +3,11 @@ import 'server-only'
 import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
-import { DONOR_CARD_BUCKET, DONOR_CARD_MAX_BYTES } from '@/lib/constants'
+import {
+  DONOR_CARD_BUCKET,
+  DONOR_CARD_MAX_BYTES,
+  DONOR_CARD_MAX_DIMENSION_PX,
+} from '@/lib/constants'
 import {
   detectImageFormatFromBytes,
   type DonorCardSummary,
@@ -28,7 +32,12 @@ export async function sanitizeDonorCardImage(
 
   const pipeline = sharp(rawBuffer, { failOn: 'error' })
     .rotate()
-    .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+    .resize({
+      width: DONOR_CARD_MAX_DIMENSION_PX,
+      height: DONOR_CARD_MAX_DIMENSION_PX,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
 
   // Omitting `.withMetadata()` ensures all EXIF, GPS, IPTC, and XMP data are stripped.
   if (detected.mimeType === 'image/png') {
