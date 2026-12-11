@@ -21,6 +21,7 @@ import {
   MANOLO_FORTICH_BOUNDS,
   MANOLO_FORTICH_CENTER,
   MANOLO_FORTICH_DEFAULT_ZOOM,
+  MAP_PALETTE,
   MapResizeWatcher,
   TouchDragController,
   TouchPanToggleButton,
@@ -45,39 +46,15 @@ function getMarkerScale(count: number): {
   textColor: string
 } {
   if (count >= 6) {
-    return {
-      radius: 21,
-      color: '#961B1B',
-      fillColor: '#B22222',
-      fillOpacity: 0.92,
-      textColor: '#FFFFFF',
-    }
+    return { radius: 21, ...MAP_PALETTE.primary, fillOpacity: 0.92 }
   }
   if (count >= 3) {
-    return {
-      radius: 17,
-      color: '#D93B00',
-      fillColor: '#FF4500',
-      fillOpacity: 0.88,
-      textColor: '#FFFFFF',
-    }
+    return { radius: 17, ...MAP_PALETTE.accent, fillOpacity: 0.88 }
   }
   if (count >= 1) {
-    return {
-      radius: 14,
-      color: '#3A6D99',
-      fillColor: '#4682B4',
-      fillOpacity: 0.86,
-      textColor: '#FFFFFF',
-    }
+    return { radius: 14, ...MAP_PALETTE.secondary, fillOpacity: 0.86 }
   }
-  return {
-    radius: 11,
-    color: '#4682B4',
-    fillColor: '#4682B4',
-    fillOpacity: 0.35,
-    textColor: '#111111',
-  }
+  return { radius: 11, ...MAP_PALETTE.neutral, fillOpacity: 0.35 }
 }
 
 function MapSelectionController({
@@ -235,7 +212,7 @@ export default function AdminLeafletMap({
                 center={[area.lat, area.lng]}
                 radius={isSelected ? scale.radius + 2 : scale.radius}
                 pathOptions={{
-                  color: isSelected ? '#111111' : scale.color,
+                  color: isSelected ? MAP_PALETTE.selectedStroke : scale.color,
                   fillColor: scale.fillColor,
                   fillOpacity: isSelected ? 0.96 : scale.fillOpacity,
                   weight: isSelected ? 3 : 2,
