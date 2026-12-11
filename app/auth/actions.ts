@@ -8,8 +8,6 @@ import {
   DONOR_CARD_BUCKET,
   MAX_DAILY_REQUESTS,
   MAX_OPEN_PENDING_REQUESTS,
-  SMS_ADMIN_RATE_LIMIT_PER_HOUR,
-  SMS_OPT_OUT_FOOTER,
 } from '@/lib/constants'
 import {
   evaluateRequestEligibility,
@@ -17,7 +15,6 @@ import {
   isVerifiedDonorCardRequired,
 } from '@/lib/donor-cards'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
-import { normalizeSmsPhoneNumber } from '@/lib/phone'
 import {
   isAdminMfaRequired,
   isAdminProfile,
@@ -25,7 +22,12 @@ import {
   resolvePostLoginDestination,
   resolveProfileRole,
 } from '@/lib/roles'
-import { isTwilioConfigured, sendTwilioSms } from '@/lib/twilio'
+import {
+  checkSmsProviderHealth,
+  dispatchAdminDonorSms,
+  dispatchRequestStatusSms,
+} from '@/lib/sms'
+import type { SmsHealthCheckResult } from '@/lib/sms/types'
 import {
   availabilitySchema,
   bloodRequestSchema,
@@ -639,6 +641,11 @@ export async function updateDonorStatus(formData: FormData) {
   redirect('/admin/donors?updated=1')
 }
 
+export async function runSmsHealthCheck(): Promise<SmsHealthCheckResult> {
+  await requireAdmin()
+  return checkSmsProviderHealth()
+}
+
 export async function sendDonorSms(formData: FormData) {
   const { supabase, user } = await requireAdmin()
 
@@ -665,158 +672,20 @@ export async function sendDonorSms(formData: FormData) {
     )
   }
 
-  if (!isTwilioConfigured()) {
-    redirectToSms(
-      primaryDonorId,
-      'error',
-      'SMS sending is not configured on the server.',
-    )
-  }
-
-  // Enforce per-admin hourly SMS rate limit
-  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
-  const { count: recentSmsCount } = await supabase
-    .from('sms_logs')
-    .select('id', { count: 'exact', head: true })
-    .eq('admin_id', user.id)
-    .gte('created_at', oneHourAgo)
-    .eq('status', 'sent')
-
-  if ((recentSmsCount ?? 0) + parsed.data.donor_ids.length > SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
-    redirectToSms(
-      primaryDonorId,
-      'error',
-      `Hourly SMS limit (${SMS_ADMIN_RATE_LIMIT_PER_HOUR} messages/hour) would be exceeded.`,
-    )
-  }
-
-  const [{ data: donors, error: donorError }, { data: cardRows }] =
-    await Promise.all([
-      supabase
-        .from('profiles')
-        .select('id, contact_number, consent, sms_opt_out, verification_status, verification_grace_until')
-        .in('id', parsed.data.donor_ids)
-        .eq('role', 'donor'),
-      supabase
-        .from('donor_cards')
-        .select('donor_id, status, expires_on, verified_until')
-        .in('donor_id', parsed.data.donor_ids)
-        .is('superseded_at', null),
-    ])
-
-  if (donorError || !donors?.length) {
-    if (donorError) console.error('[sendDonorSms] Donor query failed:', donorError.message)
-    redirectToSms(primaryDonorId, 'error', 'Could not load selected donor records.')
-  }
-
-  const { data: consentRows } = await supabase
-    .from('consent_records')
-    .select('user_id')
-    .in('user_id', parsed.data.donor_ids)
-    .eq('policy_version', CONSENT_POLICY_VERSION)
-
-  const consentedSet = new Set((consentRows ?? []).map((row) => row.user_id))
-  const cardByDonor = new Map(
-    (cardRows ?? []).map((row) => [row.donor_id as string, row]),
-  )
-  const fullMessage = `${parsed.data.message}${SMS_OPT_OUT_FOOTER}`
-
-  let sentCount = 0
-  let skippedOptOut = 0
-  let skippedNoConsent = 0
-  let skippedUnverified = 0
-  let failedCount = 0
-
-  for (const donor of donors) {
-    if (!donor.consent || !consentedSet.has(donor.id)) {
-      skippedNoConsent += 1
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: donor.id,
-        sms_type: 'custom',
-        status: 'skipped_no_consent',
-      })
-      continue
-    }
-
-    if (donor.sms_opt_out) {
-      skippedOptOut += 1
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: donor.id,
-        sms_type: 'custom',
-        status: 'skipped_opt_out',
-      })
-      continue
-    }
-
-    const verification = getDonorVerification(
-      donor,
-      cardByDonor.get(donor.id) ?? null,
-    )
-    if (!verification.isVerified) {
-      skippedUnverified += 1
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: donor.id,
-        sms_type: 'custom',
-        status: 'skipped_unverified',
-      })
-      continue
-    }
-
-    const phoneNumber = donor.contact_number
-      ? normalizeSmsPhoneNumber(donor.contact_number)
-      : null
-
-    if (!phoneNumber) {
-      failedCount += 1
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: donor.id,
-        sms_type: 'custom',
-        status: 'failed',
-      })
-      continue
-    }
-
-    const result = await sendTwilioSms({ to: phoneNumber, body: fullMessage })
-    if (result.ok) {
-      sentCount += 1
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: donor.id,
-        sms_type: 'custom',
-        status: 'sent',
-      })
-    } else {
-      failedCount += 1
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: donor.id,
-        sms_type: 'custom',
-        status: 'failed',
-      })
-    }
-  }
+  const dispatchResult = await dispatchAdminDonorSms({
+    supabase,
+    adminId: user.id,
+    donorIds: parsed.data.donor_ids,
+    message: parsed.data.message,
+  })
 
   revalidatePath('/admin/sms')
 
-  if (sentCount === 0) {
-    redirectToSms(
-      primaryDonorId,
-      'error',
-      `No messages were sent (unverified/expired: ${skippedUnverified}, opted out: ${skippedOptOut}, unconsented: ${skippedNoConsent}, failed: ${failedCount}).`,
-    )
+  if (!dispatchResult.ok) {
+    redirectToSms(primaryDonorId, 'error', dispatchResult.error)
   }
 
-  const summaryParts = [`Sent ${sentCount} SMS message(s)`]
-  if (skippedUnverified > 0) summaryParts.push(`${skippedUnverified} unverified/expired`)
-  if (skippedOptOut > 0) summaryParts.push(`${skippedOptOut} opted out`)
-  if (skippedNoConsent > 0) summaryParts.push(`${skippedNoConsent} missing consent`)
-  if (failedCount > 0) summaryParts.push(`${failedCount} failed`)
-
-  redirectToSms(primaryDonorId, 'sent', `${summaryParts.join(' · ')}.`)
+  redirectToSms(primaryDonorId, 'sent', dispatchResult.summary)
 }
 
 export async function updateBloodRequestStatus(formData: FormData) {
@@ -870,78 +739,24 @@ export async function updateBloodRequestStatus(formData: FormData) {
     request.status !== status && ['approved', 'rejected', 'fulfilled'].includes(status)
   let smsError = ''
 
-  if (shouldNotify && isTwilioConfigured()) {
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
-    const [{ count: recentSmsCount }, { data: profile }] = await Promise.all([
-      supabase
-        .from('sms_logs')
-        .select('id', { count: 'exact', head: true })
-        .eq('admin_id', user.id)
-        .gte('created_at', oneHourAgo)
-        .eq('status', 'sent'),
-      supabase
-        .from('profiles')
-        .select('contact_number, consent, sms_opt_out')
-        .eq('id', request.requester_id)
-        .maybeSingle(),
-    ])
-
-    if ((recentSmsCount ?? 0) >= SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
-      smsError = 'Status updated, but hourly SMS rate limit was reached.'
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: request.requester_id,
-        sms_type: 'request_status',
-        status: 'rate_limited',
-      })
-    } else if (!profile?.consent) {
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: request.requester_id,
-        sms_type: 'request_status',
-        status: 'skipped_no_consent',
-      })
-    } else if (profile.sms_opt_out) {
-      await supabase.from('sms_logs').insert({
-        admin_id: user.id,
-        recipient_donor_id: request.requester_id,
-        sms_type: 'request_status',
-        status: 'skipped_opt_out',
-      })
-    } else if (profile.contact_number) {
-      const phoneNumber = normalizeSmsPhoneNumber(profile.contact_number)
-
-      if (!phoneNumber) {
-        smsError =
-          'Status updated, but the result SMS could not be sent because the saved number is invalid.'
-        await supabase.from('sms_logs').insert({
-          admin_id: user.id,
-          recipient_donor_id: request.requester_id,
-          sms_type: 'request_status',
-          status: 'failed',
-        })
-      } else {
-        const message = `Hello ${request.requester_name}, your blood request for ${request.patient_name} is now ${status}. Please contact the BloodLink administrator for details.`
-        const smsResult = await sendTwilioSms({ to: phoneNumber, body: message })
-
-        await supabase.from('sms_logs').insert({
-          admin_id: user.id,
-          recipient_donor_id: request.requester_id,
-          sms_type: 'request_status',
-          status: smsResult.ok ? 'sent' : 'failed',
-        })
-
-        if (!smsResult.ok) {
-          smsError = 'Status updated, but the result SMS could not be sent.'
-        }
-      }
-    }
+  if (shouldNotify) {
+    const smsResult = await dispatchRequestStatusSms({
+      supabase,
+      adminId: user.id,
+      requestId,
+      requesterId: request.requester_id,
+      requesterName: request.requester_name,
+      patientName: request.patient_name,
+      newStatus: status,
+    })
+    smsError = smsResult.warningMessage
   }
 
   revalidatePath('/admin')
   revalidatePath('/admin/requests')
   revalidatePath('/admin/requests/history')
   revalidatePath('/admin/reports')
+  revalidatePath('/admin/sms')
   revalidatePath('/dashboard')
   redirect(
     `/admin/requests?updated=1${smsError ? `&error=${encodeURIComponent(smsError)}` : ''}`,
