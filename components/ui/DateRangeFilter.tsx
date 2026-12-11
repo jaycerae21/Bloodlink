@@ -3,6 +3,7 @@
 import { Calendar, RotateCcw } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useTransition } from 'react'
+import { requestUrgencyOptions } from '@/app/request-urgency'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Loader, LoadingStatus } from '@/components/ui/Loader'
@@ -227,9 +228,11 @@ export function DateRangeFilter({
           onChange={(e) => applyParams({ urgency: e.target.value })}
         >
           <option value="">All urgency levels</option>
-          <option value="normal">Normal</option>
-          <option value="urgent">Urgent</option>
-          <option value="critical">Critical</option>
+          {requestUrgencyOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
         </Select>
 
         <Select
