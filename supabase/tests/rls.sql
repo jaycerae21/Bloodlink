@@ -116,13 +116,18 @@ begin
 
   blocked := false;
   begin
-    insert into public.sms_logs (admin_id, recipient_donor_id, sms_type, status)
-    values (donor_a_id, donor_b_id, 'custom', 'sent');
+    insert into public.sms_logs (admin_id, recipient_donor_id, sms_type, status, provider, delivery_status)
+    values (donor_a_id, donor_b_id, 'custom', 'sent', 'textbee', 'sent');
   exception when insufficient_privilege then
     blocked := true;
   end;
   if not blocked then
     raise exception 'TEST FAILED: Donor A inserted into sms_logs';
+  end if;
+
+  select count(*) into row_count from public.sms_logs;
+  if row_count <> 0 then
+    raise exception 'TEST FAILED: Donor A was able to read sms_logs';
   end if;
 
   -- 7. Abuse limit: Donor A can submit 3 pending requests, 4th is blocked
