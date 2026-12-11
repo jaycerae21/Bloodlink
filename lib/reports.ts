@@ -287,7 +287,9 @@ export function buildReportAnalytics(
     .map(([label, counts]) => ({ label, ...counts }))
     .sort((a, b) => b.requests - a.requests || b.units - a.units)
 
-  const byUrgency: BreakdownEntry[] = ['critical', 'urgent', 'normal']
+  const baseUrgencyKeys = ['urgent', 'normal'] as const
+  const hasCritical = (urgencyMap.get('critical')?.requests ?? 0) > 0
+  const byUrgency: BreakdownEntry[] = (hasCritical ? ['critical', ...baseUrgencyKeys] : baseUrgencyKeys)
     .map((key) => ({
       label: key,
       ...(urgencyMap.get(key) ?? { requests: 0, units: 0 }),
