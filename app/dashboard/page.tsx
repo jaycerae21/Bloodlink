@@ -4,7 +4,10 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireConsentedDonor } from '@/lib/auth'
-import { DONOR_CARD_BUCKET } from '@/lib/constants'
+import {
+  DONOR_CARD_BUCKET,
+  DONOR_CARD_SIGNED_URL_TTL_SECONDS,
+} from '@/lib/constants'
 import {
   isVerifiedDonorCardRequired,
   type DonorCardSummary,
@@ -78,7 +81,7 @@ export default async function DashboardPage({
     if (storagePath) {
       const { data: signed } = await supabase.storage
         .from(DONOR_CARD_BUCKET)
-        .createSignedUrl(storagePath, 180)
+        .createSignedUrl(storagePath, DONOR_CARD_SIGNED_URL_TTL_SECONDS)
       donorCardSignedUrl = signed?.signedUrl ?? null
     }
   }
