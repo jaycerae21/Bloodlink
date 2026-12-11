@@ -1,14 +1,15 @@
 import type { NextConfig } from 'next'
 
 const isProduction = process.env.NODE_ENV === 'production'
+const devLocalOrigins = isProduction ? '' : ' http://127.0.0.1:* http://localhost:*'
 
 const cspDirectives = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isProduction ? '' : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.supabase.co",
+  `img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.supabase.co${devLocalOrigins}`,
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.tile.openstreetmap.org",
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.tile.openstreetmap.org${devLocalOrigins}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
