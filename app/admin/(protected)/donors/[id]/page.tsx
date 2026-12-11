@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { formatManilaDate } from '@/lib/date'
 import { getDonorVerification } from '@/lib/donor-cards'
+import { fetchRecentSmsLogs } from '@/lib/sms'
 
 export default async function AdminDonorDetailPage({
   params,
@@ -22,7 +23,7 @@ export default async function AdminDonorDetailPage({
   const { id } = await params
 
   // Sensitive medical_condition_details is loaded ONLY on this explicit single-donor detail view.
-  const [{ data: donor, error }, { data: activeCard }, { data: smsHistory }] =
+  const [{ data: donor, error }, { data: activeCard }, smsHistory] =
     await Promise.all([
       supabase
         .from('profiles')
@@ -38,12 +39,7 @@ export default async function AdminDonorDetailPage({
         .eq('donor_id', id)
         .is('superseded_at', null)
         .maybeSingle(),
-      supabase
-        .from('sms_logs')
-        .select('id, sms_type, status, created_at')
-        .eq('recipient_donor_id', id)
-        .order('created_at', { ascending: false })
-        .limit(10),
+      fetchRecentSmsLogs(supabase, { limit: 10, recipientDonorId: id }),
     ])
 
   if (error || !donor) {
@@ -193,16 +189,23 @@ export default async function AdminDonorDetailPage({
 
           <Card padding="lg">
             <SectionLabel tone="secondary">Recent SMS audit log</SectionLabel>
-            {smsHistory && smsHistory.length > 0 ? (
+            {smsHistory.length > 0 ? (
               <ul className="mt-3 divide-y divide-border text-xs">
                 {smsHistory.map((log) => (
                   <li key={log.id} className="flex items-center justify-between gap-2 py-2">
-                    <span className="font-medium text-foreground">{log.sms_type}</span>
+                    <span className="font-medium text-foreground">
+                      {log.sms_type}
+                      {log.provider ? (
+                        <span className="ml-1.5 font-mono text-[10px] uppercase text-muted">
+                          ({log.provider})
+                        </span>
+                      ) : null}
+                    </span>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-muted">
                         {formatManilaDate(log.created_at)}
                       </span>
-                      <StatusBadge status={log.status} />
+                      <StatusBadge status={log.delivery_status ?? log.status} />
                     </div>
                   </li>
                 ))}
