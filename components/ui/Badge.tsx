@@ -23,7 +23,7 @@ const variantStyles: Record<BadgeVariant, string> = {
   fulfilled: 'border-secondary-hover bg-secondary text-white',
   secondary: 'border-secondary-hover bg-secondary text-white',
   urgent: 'border-critical-hover bg-critical text-white',
-  accent: 'border-accent-border bg-accent text-white',
+  accent: 'border-accent-border bg-accent text-foreground',
   neutral: 'border-border bg-surface-muted text-foreground',
 }
 
