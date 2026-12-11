@@ -30,10 +30,14 @@ export async function sendTwilioSms({
     }
   }
 
+  const apiBase =
+    process.env.TWILIO_API_BASE_URL?.trim().replace(/\/+$/, '') ||
+    'https://api.twilio.com'
+
   let response: Response
   try {
     response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+      `${apiBase}/2010-04-01/Accounts/${accountSid}/Messages.json`,
       {
         method: 'POST',
         headers: {
