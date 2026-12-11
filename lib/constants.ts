@@ -60,6 +60,10 @@ export const SMS_OPT_OUT_FOOTER =
 
 export const DONOR_CARD_BUCKET = 'donor-cards'
 export const DONOR_CARD_MAX_BYTES = 5 * 1024 * 1024
+export const DONOR_CARD_MAX_DIMENSION_PX = 1600
+export const DONOR_CARD_CLIENT_QUALITY = 0.8
+export const DONOR_CARD_SIGNED_URL_TTL_SECONDS = 180
+export const ADMIN_CARD_PREVIEW_TTL_SECONDS = 120
 export const DONOR_CARD_ALLOWED_MIME_TYPES = [
   'image/jpeg',
   'image/png',
