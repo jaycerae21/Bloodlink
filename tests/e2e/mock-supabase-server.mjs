@@ -560,11 +560,12 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { calls: twilioCalls })
   }
 
-  // Mock Twilio REST Endpoint
+  // Mock Twilio REST Endpoint (legacy contract + health check)
   if (url.pathname.includes('/Messages.json') && method === 'POST') {
     const raw = (await readBody(req)).toString('utf8')
     const params = new URLSearchParams(raw)
     const entry = {
+      provider: 'twilio',
       to: params.get('To'),
       from: params.get('From'),
       body: params.get('Body'),
@@ -572,6 +573,40 @@ const server = http.createServer(async (req, res) => {
     }
     twilioCalls.push(entry)
     return sendJson(res, 201, { sid: `SM${crypto.randomUUID().slice(0, 12)}`, status: 'queued' })
+  }
+  if (/^\/2010-04-01\/Accounts\/[^/]+\.json$/.test(url.pathname) && method === 'GET') {
+    return sendJson(res, 200, { type: 'Full', status: 'active' })
+  }
+
+  // Mock TextBee REST Endpoints
+  if (url.pathname === '/api/v1/gateway/send-sms' && method === 'POST') {
+    const payload = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+    const recipients = Array.isArray(payload.recipients) ? payload.recipients : []
+    for (const recipient of recipients) {
+      twilioCalls.push({
+        provider: 'textbee',
+        to: recipient,
+        deviceId: payload.deviceId || 'e2e-android-1',
+        body: payload.message || '',
+        at: new Date().toISOString(),
+      })
+    }
+    return sendJson(res, 201, {
+      data: { smsBatchId: `tb_${crypto.randomUUID().slice(0, 10)}` },
+    })
+  }
+  if (url.pathname === '/api/v1/gateway/devices' && method === 'GET') {
+    return sendJson(res, 200, {
+      data: [
+        {
+          _id: 'e2e-android-1',
+          model: 'Samsung Galaxy A15 (Mock)',
+          enabled: true,
+          isOnline: true,
+          lastHeartbeat: new Date().toISOString(),
+        },
+      ],
+    })
   }
 
   // Supabase Auth Endpoints
