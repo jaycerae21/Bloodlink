@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { isValidSmsPhoneNumber, normalizeSmsPhoneNumber } from '@/lib/phone'
+import {
+  isValidSmsPhoneNumber,
+  maskPhoneNumber,
+  normalizeSmsPhoneNumber,
+  toPhilippinesLocal09,
+} from '@/lib/phone'
 
 describe('normalizeSmsPhoneNumber', () => {
   it('normalizes 09XXXXXXXXX Philippine numbers to +63', () => {
@@ -22,5 +27,13 @@ describe('normalizeSmsPhoneNumber', () => {
     expect(normalizeSmsPhoneNumber('08171234567')).toBeNull()
     expect(isValidSmsPhoneNumber('invalid')).toBe(false)
     expect(isValidSmsPhoneNumber('09171234567')).toBe(true)
+  })
+
+  it('converts Philippine E.164 to local 09 format and masks numbers for logs', () => {
+    expect(toPhilippinesLocal09('+639171234567')).toBe('09171234567')
+    expect(toPhilippinesLocal09('09171234567')).toBe('09171234567')
+    expect(toPhilippinesLocal09('invalid')).toBeNull()
+    expect(maskPhoneNumber('+639171234567')).toBe('+639****567')
+    expect(maskPhoneNumber('')).toBe('—')
   })
 })

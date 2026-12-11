@@ -13,12 +13,14 @@ These controls live in external dashboards or organizational governance and cann
 - [ ] **Database Backups**: Enable automated daily backups (and Point-in-Time Recovery if on Pro) under *Database → Backups*.
 - [ ] **Service Role Key Hygiene**: Never place `SUPABASE_SERVICE_ROLE_KEY` in `.env` variables prefixed with `NEXT_PUBLIC_` or import it in client components.
 
-## 2. Twilio SMS Controls
+## 2. SMS Gateway & Carrier Controls
 
-- [ ] **Spending Limit & Alerts**: Configure daily/monthly usage triggers and hard spending caps in the Twilio Console to prevent billing spikes.
-- [ ] **Philippine Sender Registration**: Register your sender number / alphanumeric Sender ID in compliance with NTC / Philippine telco regulations before sending production SMS.
-- [ ] **Two-Way STOP Handling**: Configure Twilio Advanced Opt-Out (or a webhook) to sync `STOP` replies with `profiles.sms_opt_out = true`, complementing BloodLink's in-app SMS opt-out toggle.
-- [ ] **Audit Review**: Periodically review `public.sms_logs` and `public.admin_audit_log` for unusual volume or unauthorized attempts.
+- [ ] **Configure Chosen Gateway (`SMS_PROVIDER`)**:
+  - **TextBee (Own Android SIM — Primary)**: Pair `[PLACEHOLDER: coordinator Android phone]` in TextBee, disable OS battery optimization / background sleeping for the TextBee app, keep SIM load / promo active, and set `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`, and `TEXTBEE_WEBHOOK_SECRET`.
+  - **Semaphore (Hosted PH Fallback)**: Register `[PLACEHOLDER: LGU / Blood Bank organization]` on Semaphore, load credits, submit NTC Sender ID approval (allow ~5 business days), and set `SEMAPHORE_API_KEY` + `SEMAPHORE_SENDER_NAME`.
+  - **Twilio (Legacy Optional)**: Upgrade out of Trial mode, enable Philippine (`+63`) Geo-Permissions, and register a Philippine Alphanumeric Sender ID in Twilio Console before enabling `SMS_PROVIDER=twilio`.
+- [ ] **Webhook & Opt-Out Security**: Keep `SUPABASE_SERVICE_ROLE_KEY` server-only (needed only if enabling `/api/webhooks/sms/[provider]`) and verify `TEXTBEE_WEBHOOK_SECRET` is configured so delivery receipts and inbound `STOP` replies are cryptographically authenticated.
+- [ ] **Audit Review**: Periodically review `public.sms_logs` and `public.admin_audit_log` for unusual volume, repeated `device_offline` errors, or unauthorized attempts.
 
 ## 3. Legal & RA 10173 (Data Privacy Act of 2012)
 

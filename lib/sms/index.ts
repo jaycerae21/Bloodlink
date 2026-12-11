@@ -1,0 +1,658 @@
+import 'server-only'
+
+import crypto from 'node:crypto'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  CONSENT_POLICY_VERSION,
+  SMS_ADMIN_RATE_LIMIT_PER_HOUR,
+  SMS_OPT_OUT_FOOTER,
+} from '@/lib/constants'
+import { getDonorVerification } from '@/lib/donor-cards'
+import { maskPhoneNumber, normalizeSmsPhoneNumber } from '@/lib/phone'
+import { fakeSmsAdapter } from '@/lib/sms/providers/fake'
+import { semaphoreAdapter } from '@/lib/sms/providers/semaphore'
+import { textbeeAdapter } from '@/lib/sms/providers/textbee'
+import { twilioAdapter } from '@/lib/sms/providers/twilio'
+import { calculateSmsSegments } from '@/lib/sms/segments'
+import type {
+  SmsDeliveryStatus,
+  SmsErrorCategory,
+  SmsHealthCheckResult,
+  SmsProviderAdapter,
+  SmsProviderId,
+  SmsProviderMetadata,
+  SmsSendRequest,
+  SmsSendResult,
+} from '@/lib/sms/types'
+import { SMS_PROVIDER_IDS } from '@/lib/sms/types'
+
+const ADAPTERS: Record<SmsProviderId, SmsProviderAdapter> = {
+  textbee: textbeeAdapter,
+  semaphore: semaphoreAdapter,
+  twilio: twilioAdapter,
+  fake: fakeSmsAdapter,
+}
+
+const DEFAULT_RETRY_DELAYS_MS = [350, 900]
+
+export function resolveSmsProviderId(
+  env: Record<string, string | undefined> = process.env,
+): { providerId: SmsProviderId; explicit: boolean; invalidConfiguredValue?: string } {
+  const raw = env.SMS_PROVIDER?.trim().toLowerCase()
+  if (raw) {
+    if ((SMS_PROVIDER_IDS as readonly string[]).includes(raw)) {
+      return { providerId: raw as SmsProviderId, explicit: true }
+    }
+    return {
+      providerId: 'textbee',
+      explicit: true,
+      invalidConfiguredValue: raw,
+    }
+  }
+
+  // Auto-detect sensible fallback when SMS_PROVIDER is unset:
+  // preserve existing Twilio environments seamlessly, otherwise prefer TextBee -> Semaphore.
+  if (env.TEXTBEE_API_KEY?.trim()) {
+    return { providerId: 'textbee', explicit: false }
+  }
+  if (env.SEMAPHORE_API_KEY?.trim()) {
+    return { providerId: 'semaphore', explicit: false }
+  }
+  if (
+    env.TWILIO_ACCOUNT_SID?.trim() &&
+    env.TWILIO_AUTH_TOKEN?.trim() &&
+    (env.TWILIO_FROM_NUMBER?.trim() || env.TWILIO_MESSAGING_SERVICE_SID?.trim())
+  ) {
+    return { providerId: 'twilio', explicit: false }
+  }
+
+  return { providerId: 'textbee', explicit: false }
+}
+
+export function getSmsAdapter(providerId?: SmsProviderId): SmsProviderAdapter {
+  const id = providerId ?? resolveSmsProviderId().providerId
+  return ADAPTERS[id]
+}
+
+export function getSmsProviderMetadata(providerId?: SmsProviderId): SmsProviderMetadata {
+  return getSmsAdapter(providerId).metadata
+}
+
+export function validateSmsProviderEnv(): {
+  ok: boolean
+  providerId: SmsProviderId
+  missing: string[]
+  message?: string
+} {
+  const resolved = resolveSmsProviderId()
+  if (resolved.invalidConfiguredValue) {
+    return {
+      ok: false,
+      providerId: resolved.providerId,
+      missing: ['SMS_PROVIDER'],
+      message: `Unsupported SMS_PROVIDER="${resolved.invalidConfiguredValue}". Expected one of: ${SMS_PROVIDER_IDS.join(', ')}.`,
+    }
+  }
+
+  const adapter = ADAPTERS[resolved.providerId]
+  const validation = adapter.validateEnv()
+  if (!validation.ok) {
+    return {
+      ok: false,
+      providerId: adapter.id,
+      missing: validation.missing,
+      message: validation.message,
+    }
+  }
+
+  return { ok: true, providerId: adapter.id, missing: [] }
+}
+
+export function isSmsConfigured(): boolean {
+  return validateSmsProviderEnv().ok
+}
+
+export async function checkSmsProviderHealth(
+  providerId?: SmsProviderId,
+): Promise<SmsHealthCheckResult> {
+  const resolved = providerId
+    ? { providerId, invalidConfiguredValue: undefined }
+    : resolveSmsProviderId()
+
+  if (resolved.invalidConfiguredValue) {
+    const adapter = ADAPTERS[resolved.providerId]
+    return {
+      ok: false,
+      provider: adapter.id,
+      providerLabel: adapter.metadata.label,
+      configured: false,
+      reachable: false,
+      statusLabel: 'Invalid SMS_PROVIDER config',
+      summary: `SMS_PROVIDER="${resolved.invalidConfiguredValue}" is not recognized. Choose textbee, semaphore, twilio, or fake.`,
+      checkedAt: new Date().toISOString(),
+    }
+  }
+
+  return ADAPTERS[resolved.providerId].healthCheck()
+}
+
+export async function sendSmsWithRetry(
+  request: SmsSendRequest,
+  options?: {
+    adapter?: SmsProviderAdapter
+    retryDelaysMs?: number[]
+  },
+): Promise<SmsSendResult> {
+  const segments = calculateSmsSegments(request.body)
+  const resolved = resolveSmsProviderId()
+  const adapter = options?.adapter ?? ADAPTERS[resolved.providerId]
+
+  if (!options?.adapter && resolved.invalidConfiguredValue) {
+    return {
+      ok: false,
+      provider: adapter.id,
+      providerMessageId: null,
+      deliveryStatus: 'failed',
+      errorCategory: 'unconfigured',
+      errorMessage: 'SMS provider configuration is invalid on the server.',
+      internalError: `Invalid SMS_PROVIDER="${resolved.invalidConfiguredValue}"`,
+      retryable: false,
+      attemptCount: 0,
+      segments,
+    }
+  }
+
+  const envCheck = adapter.validateEnv()
+  if (!envCheck.ok) {
+    console.error(`[sms:${adapter.id}] Provider unconfigured: ${envCheck.message}`)
+    return {
+      ok: false,
+      provider: adapter.id,
+      providerMessageId: null,
+      deliveryStatus: 'failed',
+      errorCategory: 'unconfigured',
+      errorMessage: 'SMS provider is not configured on the server.',
+      internalError: envCheck.message,
+      retryable: false,
+      attemptCount: 0,
+      segments,
+    }
+  }
+
+  const normalizedPhone = normalizeSmsPhoneNumber(request.to)
+  if (!normalizedPhone) {
+    return {
+      ok: false,
+      provider: adapter.id,
+      providerMessageId: null,
+      deliveryStatus: 'failed',
+      errorCategory: 'invalid_number',
+      errorMessage: 'SMS could not be delivered: mobile number format is invalid.',
+      retryable: false,
+      attemptCount: 0,
+      segments,
+    }
+  }
+
+  const idempotencyKey = request.idempotencyKey ?? crypto.randomUUID()
+  const delays = options?.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
+  const maxAttempts = 1 + delays.length
+
+  let lastResult: Omit<SmsSendResult, 'attemptCount' | 'segments'> | null = null
+  let attempts = 0
+
+  for (let i = 0; i < maxAttempts; i += 1) {
+    attempts = i + 1
+    const outcome = await adapter.send({
+      to: normalizedPhone,
+      body: request.body,
+      idempotencyKey,
+    })
+    lastResult = outcome
+
+    if (outcome.ok) {
+      return {
+        ...outcome,
+        attemptCount: attempts,
+        segments,
+      }
+    }
+
+    if (!outcome.retryable || i >= delays.length) {
+      break
+    }
+
+    const waitMs = delays[i] ?? 300
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+  }
+
+  console.error(
+    `[sms:${adapter.id}] Delivery failed after ${attempts} attempt(s) to ${maskPhoneNumber(normalizedPhone)} [${lastResult?.errorCategory ?? 'unknown'}]: ${lastResult?.internalError ?? lastResult?.errorMessage ?? 'unknown error'}`,
+  )
+
+  return {
+    ok: false,
+    provider: adapter.id,
+    providerMessageId: lastResult?.providerMessageId ?? null,
+    deliveryStatus: 'failed',
+    errorCategory: lastResult?.errorCategory ?? 'unknown',
+    errorMessage:
+      lastResult?.errorMessage ?? 'The SMS provider could not deliver the message.',
+    internalError: lastResult?.internalError,
+    retryable: Boolean(lastResult?.retryable),
+    attemptCount: attempts,
+    segments,
+    rawStatusCode: lastResult?.rawStatusCode,
+  }
+}
+
+export type SmsLogRow = {
+  id: string
+  sms_type: string
+  status: string
+  created_at: string
+  provider?: string | null
+  delivery_status?: string | null
+  error_category?: string | null
+  attempt_count?: number | null
+  delivered_at?: string | null
+}
+
+function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    Boolean(error.message && /column/i.test(error.message))
+  )
+}
+
+export async function insertSmsLog(
+  supabase: SupabaseClient,
+  entry: {
+    adminId: string
+    recipientDonorId: string
+    smsType: 'custom' | 'request_status'
+    status:
+      | 'sent'
+      | 'failed'
+      | 'skipped_opt_out'
+      | 'skipped_no_consent'
+      | 'skipped_unverified'
+      | 'rate_limited'
+    provider?: SmsProviderId
+    providerMessageId?: string | null
+    deliveryStatus?: SmsDeliveryStatus | null
+    errorCategory?: SmsErrorCategory | null
+    attemptCount?: number
+  },
+): Promise<void> {
+  const extendedPayload = {
+    admin_id: entry.adminId,
+    recipient_donor_id: entry.recipientDonorId,
+    sms_type: entry.smsType,
+    status: entry.status,
+    provider: entry.provider ?? null,
+    provider_message_id: entry.providerMessageId ?? null,
+    delivery_status: entry.deliveryStatus ?? null,
+    error_category: entry.errorCategory ?? null,
+    attempt_count: entry.attemptCount ?? 0,
+  }
+
+  const { error } = await supabase.from('sms_logs').insert(extendedPayload)
+  if (!error) return
+
+  if (isMissingColumnError(error)) {
+    const { error: legacyError } = await supabase.from('sms_logs').insert({
+      admin_id: entry.adminId,
+      recipient_donor_id: entry.recipientDonorId,
+      sms_type: entry.smsType,
+      status: entry.status,
+    })
+    if (legacyError) {
+      console.error('[sms] Failed to write legacy sms_logs row:', legacyError.message)
+    }
+    return
+  }
+
+  console.error('[sms] Failed to write sms_logs row:', error.message)
+}
+
+export async function fetchRecentSmsLogs(
+  supabase: SupabaseClient,
+  options: { limit?: number; recipientDonorId?: string } = {},
+): Promise<SmsLogRow[]> {
+  const limit = options.limit ?? 10
+
+  const buildQuery = (columns: string) => {
+    let query = supabase
+      .from('sms_logs')
+      .select(columns)
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    if (options.recipientDonorId) {
+      query = query.eq('recipient_donor_id', options.recipientDonorId)
+    }
+    return query
+  }
+
+  const { data, error } = await buildQuery(
+    'id, sms_type, status, created_at, provider, delivery_status, error_category, attempt_count, delivered_at',
+  )
+
+  if (!error && data) {
+    return data as unknown as SmsLogRow[]
+  }
+
+  if (isMissingColumnError(error)) {
+    const { data: legacyData } = await buildQuery('id, sms_type, status, created_at')
+    return ((legacyData ?? []) as unknown as SmsLogRow[])
+  }
+
+  if (error) {
+    console.error('[sms] Failed to load sms_logs:', error.message)
+  }
+  return []
+}
+
+async function getAdminHourlySentCount(
+  supabase: SupabaseClient,
+  adminId: string,
+): Promise<number> {
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  const { count } = await supabase
+    .from('sms_logs')
+    .select('id', { count: 'exact', head: true })
+    .eq('admin_id', adminId)
+    .gte('created_at', oneHourAgo)
+    .eq('status', 'sent')
+  return count ?? 0
+}
+
+export async function dispatchAdminDonorSms(params: {
+  supabase: SupabaseClient
+  adminId: string
+  donorIds: string[]
+  message: string
+}): Promise<
+  | { ok: true; summary: string; sentCount: number }
+  | { ok: false; error: string }
+> {
+  const envStatus = validateSmsProviderEnv()
+  if (!envStatus.ok) {
+    return {
+      ok: false,
+      error: `SMS provider (${envStatus.providerId}) is not configured on the server.`,
+    }
+  }
+
+  const recentSmsCount = await getAdminHourlySentCount(params.supabase, params.adminId)
+  if (recentSmsCount + params.donorIds.length > SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
+    return {
+      ok: false,
+      error: `Hourly SMS limit (${SMS_ADMIN_RATE_LIMIT_PER_HOUR} messages/hour) would be exceeded.`,
+    }
+  }
+
+  const [{ data: donors, error: donorError }, { data: cardRows }, { data: consentRows }] =
+    await Promise.all([
+      params.supabase
+        .from('profiles')
+        .select(
+          'id, contact_number, consent, sms_opt_out, verification_status, verification_grace_until',
+        )
+        .in('id', params.donorIds)
+        .eq('role', 'donor'),
+      params.supabase
+        .from('donor_cards')
+        .select('donor_id, status, expires_on, verified_until')
+        .in('donor_id', params.donorIds)
+        .is('superseded_at', null),
+      params.supabase
+        .from('consent_records')
+        .select('user_id')
+        .in('user_id', params.donorIds)
+        .eq('policy_version', CONSENT_POLICY_VERSION),
+    ])
+
+  if (donorError || !donors?.length) {
+    if (donorError) console.error('[dispatchAdminDonorSms] Donor query failed:', donorError.message)
+    return { ok: false, error: 'Could not load selected donor records.' }
+  }
+
+  const consentedSet = new Set((consentRows ?? []).map((row) => row.user_id))
+  const cardByDonor = new Map(
+    (cardRows ?? []).map((row) => [row.donor_id as string, row]),
+  )
+  const fullMessage = `${params.message}${SMS_OPT_OUT_FOOTER}`
+  const providerId = envStatus.providerId
+
+  let sentCount = 0
+  let skippedOptOut = 0
+  let skippedNoConsent = 0
+  let skippedUnverified = 0
+  let failedCount = 0
+  let lastFailureReason = ''
+
+  for (const donor of donors) {
+    if (!donor.consent || !consentedSet.has(donor.id)) {
+      skippedNoConsent += 1
+      await insertSmsLog(params.supabase, {
+        adminId: params.adminId,
+        recipientDonorId: donor.id,
+        smsType: 'custom',
+        status: 'skipped_no_consent',
+        provider: providerId,
+      })
+      continue
+    }
+
+    if (donor.sms_opt_out) {
+      skippedOptOut += 1
+      await insertSmsLog(params.supabase, {
+        adminId: params.adminId,
+        recipientDonorId: donor.id,
+        smsType: 'custom',
+        status: 'skipped_opt_out',
+        provider: providerId,
+      })
+      continue
+    }
+
+    const verification = getDonorVerification(
+      donor,
+      cardByDonor.get(donor.id) ?? null,
+    )
+    if (!verification.isVerified) {
+      skippedUnverified += 1
+      await insertSmsLog(params.supabase, {
+        adminId: params.adminId,
+        recipientDonorId: donor.id,
+        smsType: 'custom',
+        status: 'skipped_unverified',
+        provider: providerId,
+      })
+      continue
+    }
+
+    const phoneNumber = donor.contact_number
+      ? normalizeSmsPhoneNumber(donor.contact_number)
+      : null
+
+    if (!phoneNumber) {
+      failedCount += 1
+      lastFailureReason = 'SMS could not be delivered: recipient number invalid.'
+      await insertSmsLog(params.supabase, {
+        adminId: params.adminId,
+        recipientDonorId: donor.id,
+        smsType: 'custom',
+        status: 'failed',
+        provider: providerId,
+        deliveryStatus: 'failed',
+        errorCategory: 'invalid_number',
+      })
+      continue
+    }
+
+    const result = await sendSmsWithRetry({ to: phoneNumber, body: fullMessage })
+    if (result.ok) {
+      sentCount += 1
+      await insertSmsLog(params.supabase, {
+        adminId: params.adminId,
+        recipientDonorId: donor.id,
+        smsType: 'custom',
+        status: 'sent',
+        provider: result.provider,
+        providerMessageId: result.providerMessageId,
+        deliveryStatus: result.deliveryStatus,
+        attemptCount: result.attemptCount,
+      })
+    } else {
+      failedCount += 1
+      if (result.errorMessage) {
+        lastFailureReason = result.errorMessage
+      }
+      await insertSmsLog(params.supabase, {
+        adminId: params.adminId,
+        recipientDonorId: donor.id,
+        smsType: 'custom',
+        status: 'failed',
+        provider: result.provider,
+        providerMessageId: result.providerMessageId,
+        deliveryStatus: 'failed',
+        errorCategory: result.errorCategory,
+        attemptCount: result.attemptCount,
+      })
+    }
+  }
+
+  if (sentCount === 0) {
+    const detail = lastFailureReason ? ` ${lastFailureReason}` : ''
+    return {
+      ok: false,
+      error: `No messages were sent (unverified/expired: ${skippedUnverified}, opted out: ${skippedOptOut}, unconsented: ${skippedNoConsent}, failed: ${failedCount}).${detail}`,
+    }
+  }
+
+  const summaryParts = [`Sent ${sentCount} SMS message(s)`]
+  if (skippedUnverified > 0) summaryParts.push(`${skippedUnverified} unverified/expired`)
+  if (skippedOptOut > 0) summaryParts.push(`${skippedOptOut} opted out`)
+  if (skippedNoConsent > 0) summaryParts.push(`${skippedNoConsent} missing consent`)
+  if (failedCount > 0) summaryParts.push(`${failedCount} failed`)
+
+  return { ok: true, summary: `${summaryParts.join(' · ')}.`, sentCount }
+}
+
+export async function dispatchRequestStatusSms(params: {
+  supabase: SupabaseClient
+  adminId: string
+  requestId: string
+  requesterId: string
+  requesterName: string
+  patientName: string
+  newStatus: string
+}): Promise<{ warningMessage: string }> {
+  const envStatus = validateSmsProviderEnv()
+  if (!envStatus.ok) {
+    return {
+      warningMessage:
+        'Status updated, but SMS provider is not configured on the server.',
+    }
+  }
+
+  const [recentSmsCount, { data: profile }] = await Promise.all([
+    getAdminHourlySentCount(params.supabase, params.adminId),
+    params.supabase
+      .from('profiles')
+      .select('contact_number, consent, sms_opt_out')
+      .eq('id', params.requesterId)
+      .maybeSingle(),
+  ])
+
+  const providerId = envStatus.providerId
+
+  if (recentSmsCount >= SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
+    await insertSmsLog(params.supabase, {
+      adminId: params.adminId,
+      recipientDonorId: params.requesterId,
+      smsType: 'request_status',
+      status: 'rate_limited',
+      provider: providerId,
+      errorCategory: 'rate_limited',
+    })
+    return { warningMessage: 'Status updated, but hourly SMS rate limit was reached.' }
+  }
+
+  if (!profile?.consent) {
+    await insertSmsLog(params.supabase, {
+      adminId: params.adminId,
+      recipientDonorId: params.requesterId,
+      smsType: 'request_status',
+      status: 'skipped_no_consent',
+      provider: providerId,
+    })
+    return { warningMessage: '' }
+  }
+
+  if (profile.sms_opt_out) {
+    await insertSmsLog(params.supabase, {
+      adminId: params.adminId,
+      recipientDonorId: params.requesterId,
+      smsType: 'request_status',
+      status: 'skipped_opt_out',
+      provider: providerId,
+    })
+    return { warningMessage: '' }
+  }
+
+  if (!profile.contact_number) {
+    return {
+      warningMessage:
+        'Status updated, but no requester mobile number is saved for SMS notification.',
+    }
+  }
+
+  const phoneNumber = normalizeSmsPhoneNumber(profile.contact_number)
+  if (!phoneNumber) {
+    await insertSmsLog(params.supabase, {
+      adminId: params.adminId,
+      recipientDonorId: params.requesterId,
+      smsType: 'request_status',
+      status: 'failed',
+      provider: providerId,
+      deliveryStatus: 'failed',
+      errorCategory: 'invalid_number',
+    })
+    return {
+      warningMessage:
+        'Status updated, but the result SMS could not be delivered: saved mobile number is invalid.',
+    }
+  }
+
+  const message = `Hello ${params.requesterName}, your blood request for ${params.patientName} is now ${params.newStatus}. Please contact the BloodLink administrator for details.`
+  const smsResult = await sendSmsWithRetry({
+    to: phoneNumber,
+    body: message,
+    idempotencyKey: `req_${params.requestId}_${params.newStatus}`,
+  })
+
+  await insertSmsLog(params.supabase, {
+    adminId: params.adminId,
+    recipientDonorId: params.requesterId,
+    smsType: 'request_status',
+    status: smsResult.ok ? 'sent' : 'failed',
+    provider: smsResult.provider,
+    providerMessageId: smsResult.providerMessageId,
+    deliveryStatus: smsResult.deliveryStatus,
+    errorCategory: smsResult.ok ? null : (smsResult.errorCategory ?? 'unknown'),
+    attemptCount: smsResult.attemptCount,
+  })
+
+  if (!smsResult.ok) {
+    return {
+      warningMessage: `Status updated, but result SMS failed: ${smsResult.errorMessage ?? 'provider error'}`,
+    }
+  }
+
+  return { warningMessage: '' }
+}

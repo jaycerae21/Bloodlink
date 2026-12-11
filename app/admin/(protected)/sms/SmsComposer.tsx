@@ -13,6 +13,7 @@ import {
   SMS_MAX_RECIPIENTS_PER_SEND,
   SMS_OPT_OUT_FOOTER,
 } from '@/lib/constants'
+import { calculateSmsSegments } from '@/lib/sms/segments'
 
 type Donor = {
   id: string
@@ -25,9 +26,11 @@ type Donor = {
 export default function SmsComposer({
   donors,
   selectedDonorId: initialDonorId,
+  providerLabel = 'Provider dispatch',
 }: {
   donors: Donor[]
   selectedDonorId?: string
+  providerLabel?: string
 }) {
   const initialSelected =
     initialDonorId && donors.some((donor) => donor.id === initialDonorId)
@@ -40,6 +43,7 @@ export default function SmsComposer({
   const [message, setMessage] = useState(
     'Hello, this is the BloodLink admin. We would like to contact you about a blood donation request.',
   )
+  const segmentInfo = calculateSmsSegments(`${message}${SMS_OPT_OUT_FOOTER}`)
 
   const toggleDonor = (id: string) => {
     setSelectedIds((prev) => {
@@ -58,7 +62,7 @@ export default function SmsComposer({
       <form action={sendDonorSms} className="space-y-5">
         <CardHeader>
           <div>
-            <SectionLabel tone="secondary">Twilio dispatch</SectionLabel>
+            <SectionLabel tone="secondary">{providerLabel}</SectionLabel>
             <CardTitle className="mt-1">Compose donor message</CardTitle>
           </div>
           <Badge variant={selectedIds.length >= SMS_MAX_RECIPIENTS_PER_SEND ? 'urgent' : 'neutral'}>
@@ -125,7 +129,8 @@ export default function SmsComposer({
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>Appended automatically:{SMS_OPT_OUT_FOOTER}</span>
             <span className="font-mono">
-              {message.length}/{SMS_MAX_MESSAGE_LENGTH}
+              {message.length}/{SMS_MAX_MESSAGE_LENGTH} · {segmentInfo.encoding.toUpperCase()} ({segmentInfo.segments}{' '}
+              {segmentInfo.segments === 1 ? 'segment' : 'segments'})
             </span>
           </div>
         </div>

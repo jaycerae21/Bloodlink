@@ -149,6 +149,7 @@ Bloodlink/
 │   ├── hospitals.ts                     # 3 partner hospitals in Manolo Fortich
 │   ├── donation-sites.ts                # Typed constant for MHO, Tankulan Court, and NBSC venues
 │   ├── request-urgency.ts               # Urgency enum & labels ('normal' -> Routine, 'urgent' -> Urgent)
+│   ├── api/webhooks/sms/[provider]/route.ts # HMAC/secret verified delivery & STOP webhook handler
 │   ├── auth/actions.ts                  # All Server Actions (auth, onboarding, requests, cards, SMS, review)
 │   ├── login/ & signup/ & onboarding/   # Split-screen auth, check-email notice, 2-step onboarding
 │   ├── privacy/ & terms/                # RA 10173 privacy notice & terms of use (placeholder copy)
@@ -180,10 +181,12 @@ Bloodlink/
 │           └── map/                     # Admin 22-barangay verified active donor coverage map
 ├── components/ui/                       # Shared design system primitives (AppShell, AuthShell, Sidebar, Loader, Card, DataTable, FileDropzone, ImagePreview, StatusBadge, Skeleton, etc.)
 ├── hooks/useDelayedPending.ts           # 135ms delay / 400ms minimum hold timer hook
-├── lib/                                 # Server & shared business logic (auth, roles, donor-cards, reports, donor-search, date, phone, status, twilio, validation, constants)
+├── lib/
+│   ├── sms/                             # Provider-agnostic SMS layer (types, segments, TextBee/Semaphore/Twilio/Fake adapters, retry & webhook persistence)
+│   └── ...                              # Auth, roles, donor-cards, reports, donor-search, date, phone, status, legacy twilio wrapper, validation, constants
 ├── utils/supabase/                      # SSR & browser Supabase client factories
 ├── supabase/
-│   ├── migrations/0001..0006_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS, indexes & storage setup
+│   ├── migrations/0001..0007_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS, indexes, storage & SMS provider tracking
 │   ├── admin_promote.sql                # Owner-run SQL script to promote an admin account
 │   └── tests/                           # Transactional SQL RLS & storage verification scripts
 ├── docs/                                # ADMIN_SETUP.md and SECURITY.md manual checklists
@@ -234,7 +237,7 @@ erDiagram
 | `public.blood_inventory` | `id`, `blood_type` (unique), `units_available`, `minimum_stock`, timestamps | Admin-only table provisioned by migration `0002`. |
 | `public.blood_assignments` | `id`, `request_id` (-> `blood_requests`), `donor_id` (-> `profiles`), `donor_name`, `donor_barangay`, `blood_type`, `units_needed`, `status` (`'assigned' \| 'completed' \| 'cancelled'`) | Admin-managed assignments; donors can `SELECT` their own rows. |
 | `public.data_requests` | `id`, `user_id` (-> `auth.users`), `request_type` (`'export' \| 'deletion'`), `reason`, `status` (`'pending' \| 'completed' \| 'rejected'`), `created_at` | Tracks RA 10173 data subject requests. |
-| `public.sms_logs` | `id`, `admin_id`, `recipient_donor_id`, `sms_type` (`'custom' \| 'request_status'`), `status` (`'sent' \| 'failed' \| 'skipped_opt_out' \| 'skipped_no_consent' \| 'skipped_unverified' \| 'rate_limited'`), `created_at` | Audit metadata only — message bodies and full phone numbers are **never** persisted. |
+| `public.sms_logs` | `id`, `admin_id`, `recipient_donor_id`, `sms_type` (`'custom' \| 'request_status'`), `status` (`'sent' \| 'failed' \| 'skipped_opt_out' \| 'skipped_no_consent' \| 'skipped_unverified' \| 'rate_limited'`), `provider`, `provider_message_id`, `delivery_status` (`'queued' \| 'sent' \| 'delivered' \| 'failed' \| 'unconfirmed'`), `error_category`, `attempt_count`, `delivered_at`, `created_at` | Audit metadata only — message bodies and full phone numbers are **never** persisted. |
 | `public.admin_audit_log` | `id`, `admin_id`, `action`, `target_type` (`'blood_request' \| 'profile' \| 'data_request' \| 'donor_card'`), `target_id`, `old_status`, `new_status`, `created_at` | Records request, donor status, and donor card verification decisions. |
 
 ### 7.3 Row Level Security & Storage Summary
@@ -327,6 +330,20 @@ flowchart LR
     Verified --> SMS["/admin/sms & sendDonorSms()<br/>Not Opted Out, Max 10 Recipients, 30/hr Limit, Metadata sms_logs"]
 ```
 
+### 9.4 Provider-Agnostic SMS Layer & Webhook Flow
+
+```mermaid
+flowchart LR
+    Action["Admin Action: sendDonorSms() or<br/>updateBloodRequestStatus()"] --> Lib["lib/sms/index.ts<br/>Rate limit (30/hr) · Eligibility · PH Phone Norm<br/>GSM-7/UCS-2 Segments · Retry w/ Idempotency"]
+    Lib -->|SMS_PROVIDER=textbee| TB["TextBee REST API<br/>Client Android SIM & Load"]
+    Lib -->|SMS_PROVIDER=semaphore| SEM["Semaphore v4 REST API<br/>Hosted PH Gateway"]
+    Lib -->|SMS_PROVIDER=twilio| TW["Twilio Legacy REST API"]
+    Lib -->|SMS_PROVIDER=fake| FK["Fake In-Memory Adapter<br/>Local Dev & Automated Tests"]
+    TB -->|Signed HMAC Webhook| WH["POST /api/webhooks/sms/textbee<br/>Updates delivery_status or sms_opt_out"]
+    Lib -->|Metadata only| Logs[("public.sms_logs<br/>No message body or full phone")]
+    WH --> Logs
+```
+
 ---
 
 ## 10. Security and Privacy Controls
@@ -356,7 +373,7 @@ flowchart LR
 ### Prerequisites
 - Node.js `20+` (CI runs Node `22`) and `npm`
 - A Supabase project (PostgreSQL + Auth + Storage)
-- Optional: Twilio account for SMS dispatch
+- Optional: Android phone + SIM load via **TextBee** (primary), **Semaphore** credits (hosted fallback), or **Twilio** (legacy adapter)
 
 ### Installation
 ```bash
@@ -370,11 +387,22 @@ cp .env.example .env.local
 | :--- | :---: | :--- | :--- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | — | Supabase Project URL (`Settings -> API`) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | — | Supabase public `anon` key (protected by RLS) |
+| `SUPABASE_SERVICE_ROLE_KEY` | No | — | Server-only key required only if enabling async SMS delivery/STOP webhooks (`/api/webhooks/sms/[provider]`) |
 | `REQUIRE_VERIFIED_DONOR_CARD` | No | `true` | Blocks blood requests until approved & non-expired; set `false` to allow any uploaded pending/approved non-expired card |
 | `ADMIN_MFA_REQUIRED` | No | `false` | Set `true` to enforce `aal2` TOTP verification on `/admin/*` once admins enroll at `/admin/mfa` |
-| `TWILIO_ACCOUNT_SID` | No | — | Server-only Twilio Account SID for admin SMS & request alerts |
-| `TWILIO_AUTH_TOKEN` | No | — | Server-only Twilio Auth Token |
-| `TWILIO_FROM_NUMBER` | No | — | Verified Twilio sender phone number (E.164 format) |
+| `SMS_PROVIDER` | No | `textbee` | Active SMS driver (`textbee \| semaphore \| twilio \| fake`). Switch providers cleanly via this single variable. |
+| `TEXTBEE_API_KEY` | No | — | API key from `[PLACEHOLDER: TextBee dashboard]` when `SMS_PROVIDER=textbee` |
+| `TEXTBEE_DEVICE_ID` | No | — | Android gateway Device ID paired on `[PLACEHOLDER: coordinator phone]` |
+| `TEXTBEE_SIM_SLOT_INDEX` | No | — | Optional SIM slot (`0` or `1`) on dual-SIM gateway phones |
+| `TEXTBEE_WEBHOOK_SECRET` | No | — | HMAC-SHA256 signing secret for `/api/webhooks/sms/textbee` delivery receipts & `STOP` opt-outs |
+| `SEMAPHORE_API_KEY` | No | — | API key from Semaphore (`SMS_PROVIDER=semaphore`) |
+| `SEMAPHORE_SENDER_NAME` | No | — | Optional NTC-approved Sender ID (up to 11 alphanumeric chars) |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | No | — | Legacy Twilio credentials when `SMS_PROVIDER=twilio` |
+
+### Switching Providers & Client Setup
+- **Use Client's Own Android Phone + SIM Load (TextBee, 4 Steps):** Install the TextBee Android app on `[PLACEHOLDER: client Android device]`, disable Android Battery Optimization for TextBee so the OS does not sleep background tasks, copy API Key & Device ID into `.env.local` with `SMS_PROVIDER=textbee`, and verify live status on `/admin/sms` via **Check connection**.
+- **Switch to Hosted PH Gateway (Semaphore):** Set `SMS_PROVIDER=semaphore` and `SEMAPHORE_API_KEY` (no code changes needed).
+- **Local Dev / CI Safe Mode:** Set `SMS_PROVIDER=fake` to inspect payloads cleanly without network transmission.
 
 ### Database Setup — Exact SQL Run Order
 Execute these scripts sequentially in **Supabase Dashboard -> SQL Editor** (do **not** run legacy `supabase/blood_requests.sql` or `supabase/profile_donor_health.sql` afterwards):
@@ -385,7 +413,8 @@ Execute these scripts sequentially in **Supabase Dashboard -> SQL Editor** (do *
 4. `supabase/migrations/0004_donor_cards.sql` — Creates `public.donor_cards`, `donor_card_status_summary`, private `donor-cards` bucket (`public = false`, 5 MB), and table/storage RLS.
 5. `supabase/migrations/0005_donor_verification_workflow.sql` — Adds `verification_grace_until` (default `30 days` for already-approved cardless donors), `'unverified'` state, `donor_cards.verified_until`, automatic profile status sync triggers, and transactional `public.review_donor_card()` RPC.
 6. `supabase/migrations/0006_query_indexes.sql` — Adds query performance indexes for directory search, request filtering, active card lookup, and audit logs.
-7. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
+7. `supabase/migrations/0007_sms_provider_abstraction.sql` — Additively extends `sms_logs` with `provider`, `provider_message_id`, `delivery_status`, `error_category`, `attempt_count`, and `delivered_at` *(rollback: drop the index, policy, and 6 added columns cleanly without affecting existing `sms_logs` rows)*.
+8. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
 
 ### Storage Bucket Setup
 Migration `0004_donor_cards.sql` creates `storage.buckets` (`id = 'donor-cards'`, `public = false`, `file_size_limit = 5242880`). If your Supabase permissions restrict SQL inserts into `storage.buckets`, create a private bucket named **`donor-cards`** manually via **Supabase Dashboard -> Storage -> New Bucket** (leave **Public bucket** toggled OFF, 5 MB limit) and re-run `0004` policies.
@@ -415,7 +444,7 @@ BloodLink builds cleanly for standard Node.js hosting (`npm run build && npm run
 
 Before launch, complete the manual dashboard and governance items listed in [docs/SECURITY.md](file:///C:/bloodlink/Bloodlink/docs/SECURITY.md):
 - Enable email confirmation, strong password policies, leaked-password checks, Auth rate limits, CAPTCHA (Turnstile/hCaptcha), and automated backups in Supabase Dashboard.
-- Register your Philippine Twilio sender number/ID and set Twilio monthly spending caps and two-way `STOP` webhook synchronization.
+- Register or configure your active SMS gateway (`SMS_PROVIDER=textbee` Android phone setup or `semaphore` Sender ID approval) per `docs/SECURITY.md`.
 - Appoint a DPO, replace `[PLACEHOLDER]` legal text in `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/page.tsx`, and `app/dashboard/DonorCardSection.tsx`, and confirm `app/donation-sites.ts` coordinates on site.
 
 ---
@@ -427,7 +456,7 @@ Before launch, complete the manual dashboard and governance items listed in [doc
   - `tests/roles.test.ts` — Profile role resolution, consent versioning, admin MFA checks, and `resolvePostLoginDestination()` routing order.
   - `tests/donor-search.test.ts` — Initials matching, blood type normalization (`a neg`, `O+`), wildcard escaping, and Filter hygiene.
   - `tests/reports.test.ts` — Aggregations, turnaround calculation, separated blood/unit counts, and Excel-safe CSV formula escaping.
-  - `tests/validation.test.ts`, `tests/phone.test.ts`, `tests/donation-sites.test.ts` — Input schemas, PH phone formatting, and typed venue integrity.
+  - `tests/sms.test.ts`, `tests/validation.test.ts`, `tests/phone.test.ts`, `tests/donation-sites.test.ts` — Provider-agnostic SMS adapters (TextBee, Semaphore, Twilio contract, Fake), GSM-7/UCS-2 segments, retries/idempotency, webhook signatures, PH phone formatting, and typed venue integrity.
 - **Automated E2E, Boundary & Accessibility Suite (`npm run test:e2e` / `npm run test:a11y` via Playwright + `@axe-core/playwright`):** Runs Chromium end-to-end flows (`tests/e2e/01`–`04`) against a deterministic mock Supabase + Twilio server (`tests/e2e/mock-supabase-server.mjs`), covering public/auth redirects, 2-step onboarding, upload rejection of malformed/oversized/spoofed files, all 5 donor verification states, cross-role server-action bypass attempts, admin directory search/review/SMS/reports/CSV/map, 320px–2560px responsive overflow, sidebar collapse/hover/drawer states, `prefers-reduced-motion`, and WCAG 2.0/2.1 AA checks.
 - **Database RLS Assertions:** `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` verify cross-user isolation, non-admin RPC blocks, and atomic upload/replace/delete status sync.
 - **CI Pipeline (`.github/workflows/ci.yml`):** Executes `npm run lint`, `npx next typegen && npx tsc --noEmit`, `npm test`, `npm run test:e2e`, and `npm run build`.
@@ -441,11 +470,12 @@ Before launch, complete the manual dashboard and governance items listed in [doc
 - **Request Status & Tab UX Fixes:** Updated `updateBloodRequestStatus` to redirect cleanly to `/admin/requests?updated=1` (preserving status & SMS feedback), kept donor availability/SMS preference updates anchored on `?tab=availability` / `?tab=profile`, and replaced static `Mon..Sun` availability checkboxes with synced schedule preset buttons.
 - **Data & Config Consolidation:** Synchronized landing venues from `DONATION_SITES` (adding NBSC), unified urgency labels across filters and reports, extracted image/URL/map constants into `lib/constants.ts` and `LeafletMapControls.tsx`, standardized Manila timezone formatting in `lib/date.ts`, and added `app/error.tsx` & `app/global-error.tsx`.
 - **Security, Contrast & Performance:** Upgraded Next.js to `^16.5.1` (0 production audit vulnerabilities), added `metadataBase`, provisioned `0006_query_indexes.sql`, fixed `inert` handling in `AuthShell`, calibrated `--secondary` (`#366A97`), `--critical` (`#D90000`), and accent badge contrast (`#111111` on `#FF4500`) to meet WCAG 2.1 AA, and cleaned unused boilerplate assets.
+- **Provider-Agnostic SMS & Health Diagnostics:** Replaced hardcoded Twilio fetches with `lib/sms/` supporting **TextBee** (client Android SIM + load, default), **Semaphore** (hosted PH fallback), **Twilio** (legacy adapter), and **Fake** (test sandbox); added GSM-7/UCS-2 segment counting, retries/idempotency, admin health check + setup guide on `/admin/sms`, HMAC delivery/`STOP` webhook route `/api/webhooks/sms/[provider]`, and additive `0007_sms_provider_abstraction.sql` tracking columns.
 - **Maintaining Docs:** When routes, migrations (`supabase/migrations/`), or environment flags change, update `README.md` (Section 6, Section 12, and this Changelog) and `docs/ADMIN_SETUP.md` in the same change.
 
 ### Limitations and Future Work
 - **Inventory & Assignment UI:** `blood_inventory` and `blood_assignments` tables have schemas and admin RLS policies (`0002`), but dedicated UI pages to increment/decrement blood unit stock or assign donors to requests are not yet implemented.
-- **Automated Two-Way SMS & Expiry Notifications:** `sms_opt_out` is toggled inside the donor dashboard; incoming carrier `STOP` webhooks and automated pre-expiry SMS reminders (`expiring_soon` / grace reminders) remain future enhancements.
+- **SMS Gateway Constraints:** Phone-based gateways (TextBee) depend on the coordinator Android handset remaining powered on, unrestricted by OS battery optimization, and stocked with SIM promo/load (carrier promo throttling can limit rapid bursts); hosted Philippine APIs (Semaphore/PhilSMS) require credit pre-funding and NTC Sender ID approval (~5 business days), while automated pre-expiry SMS reminders remain future work.
 - **Live Supabase Staging E2E:** CI runs deterministic Chromium E2E tests against `mock-supabase-server.mjs`; running an additional smoke test against a live staging Supabase Auth/Storage project remains recommended before production cutover.
 
 ### Glossary
@@ -471,3 +501,4 @@ Before launch, complete the manual dashboard and governance items listed in [doc
 | **Client compression + Server magic-byte & `sharp` sanitization** | Downscale on mobile in browser, then re-verify binary header and strip EXIF with `sharp` server-side | Balances slow rural mobile data uploads with strict defense-in-depth against spoofed file extensions and accidental GPS/location leakage in uploaded photos. |
 | **Uniform verification derivation (`getDonorVerification`)** | Compute `unverified \| pending \| approved \| expiring_soon \| expired \| rejected` at read time via Manila date (`+08:00`) | Automatically enforces explicit card expiry dates, 12-month re-verification periods, and grandfathered grace deadlines in real time without brittle external cron infrastructure. |
 | **Privacy-minimizing admin views** | Omit `medical_condition_details`, `storage_path`, card numbers, and SMS message bodies from lists, reports, and CSV exports | Applies data minimization under RA 10173 by isolating sensitive disclosures and card files to explicit single-record admin review flows. |
+| **Provider-agnostic SMS (`TextBee` primary + `Semaphore` fallback)** | Route SMS through `lib/sms/` behind `SMS_PROVIDER`, defaulting to Android SIM (`TextBee`) over Twilio | Eliminates Twilio ~$0.20+/segment international rates, trial 5-number limits, and mandatory PH Sender ID delays when coordinator sends from an existing PH SIM/load, while preserving single-env switchability to hosted PH APIs. |

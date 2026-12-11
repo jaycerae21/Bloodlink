@@ -41,6 +41,13 @@ test.describe('Phase 2 & 4: Role boundaries, data leak prevention, and admin wor
     const exportRes = await page.request.get('/admin/reports/export', { maxRedirects: 0 })
     expect([303, 307, 401, 403]).toContain(exportRes.status())
 
+    // Unsigned webhook call must fail with 401
+    const badWebhookRes = await page.request.post('/api/webhooks/sms/textbee', {
+      headers: { 'x-textbee-signature': 'invalid-hmac' },
+      data: { webhookEvent: 'MESSAGE_DELIVERED', smsBatchId: 'tb_1' },
+    })
+    expect(badWebhookRes.status()).toBe(401)
+
     // Pending donor cannot bypass disabled UI button via direct POST to submitBloodRequest
     await page.context().clearCookies()
     await loginAsDonor(page, 'pending@test.local')
@@ -137,9 +144,16 @@ test.describe('Phase 2 & 4: Role boundaries, data leak prevention, and admin wor
     expect(csvText).not.toContain('SECRET_ASTHMA_DISCLOSURE')
     expect(csvText).not.toContain('PRC-APP-004')
 
-    // 6. SMS Composer: excludes unverified/rejected/expired donors, sends SMS with opt-out wording
+    // 6. SMS Composer & Health Check: shows active provider, excludes unverified/rejected/expired donors, sends SMS with opt-out wording
     await page.goto('/admin/sms')
     await expectNoA11yViolations(page, '/admin/sms')
+    await expect(page.getByText('TextBee (Own Android SIM)').first()).toBeVisible()
+
+    const callsBeforeHealth = (await getMockTwilioCalls()).length
+    await page.getByRole('button', { name: /Check connection/i }).click()
+    await expect(page.getByText(/Connected & device online/i)).toBeVisible()
+    expect((await getMockTwilioCalls()).length).toBe(callsBeforeHealth)
+
     await expect(page.getByText('Elena Expired')).toHaveCount(0)
     await expect(page.getByText('Rosa Rejected')).toHaveCount(0)
     await page.getByRole('button', { name: /Send SMS/i }).click()

@@ -1,5 +1,6 @@
 import { MessageSquare } from 'lucide-react'
 import SmsComposer from '@/app/admin/(protected)/sms/SmsComposer'
+import SmsHealthCheckCard from '@/app/admin/(protected)/sms/SmsHealthCheckCard'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
@@ -11,6 +12,11 @@ import { requireAdmin } from '@/lib/auth'
 import { SMS_ADMIN_RATE_LIMIT_PER_HOUR, SMS_MAX_RECIPIENTS_PER_SEND } from '@/lib/constants'
 import { formatManilaTime } from '@/lib/date'
 import { getDonorVerification, type DonorCardDbStatus } from '@/lib/donor-cards'
+import {
+  fetchRecentSmsLogs,
+  getSmsProviderMetadata,
+  validateSmsProviderEnv,
+} from '@/lib/sms'
 
 export default async function AdminSmsPage({
   searchParams,
@@ -19,8 +25,10 @@ export default async function AdminSmsPage({
 }) {
   const { supabase } = await requireAdmin()
   const params = await searchParams
+  const envStatus = validateSmsProviderEnv()
+  const providerMeta = getSmsProviderMetadata(envStatus.providerId)
 
-  const [{ data: donors, error }, { data: cardRows }, { data: recentLogs }] =
+  const [{ data: donors, error }, { data: cardRows }, recentLogs] =
     await Promise.all([
       supabase
         .from('profiles')
@@ -34,11 +42,7 @@ export default async function AdminSmsPage({
       supabase
         .from('donor_card_status_summary')
         .select('donor_id, status, expires_on, verified_until'),
-      supabase
-        .from('sms_logs')
-        .select('id, sms_type, status, created_at')
-        .order('created_at', { ascending: false })
-        .limit(8),
+      fetchRecentSmsLogs(supabase, { limit: 10 }),
     ])
 
   const cardByDonor = new Map(
@@ -73,6 +77,7 @@ export default async function AdminSmsPage({
         description={`Select up to ${SMS_MAX_RECIPIENTS_PER_SEND} consented, verified, non-expired donors who have not opted out. Opt-out wording is appended automatically, and admins are limited to ${SMS_ADMIN_RATE_LIMIT_PER_HOUR} SMS per hour.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="neutral">{providerMeta.label}</Badge>
             <Badge variant="available">{smsDonors.length} verified eligible</Badge>
             {unverifiedExcludedCount > 0 && (
               <Badge variant="neutral">
@@ -89,6 +94,16 @@ export default async function AdminSmsPage({
       {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
       {params.sent && <AlertBanner variant="success">{params.sent}</AlertBanner>}
 
+      <SmsHealthCheckCard
+        providerId={providerMeta.id}
+        providerLabel={providerMeta.label}
+        modeLabel={providerMeta.modeLabel}
+        envConfigured={envStatus.ok}
+        envMessage={envStatus.message}
+        supportsDeviceStatus={providerMeta.supportsDeviceStatus}
+        supportsDeliveryWebhook={providerMeta.supportsDeliveryWebhook}
+      />
+
       {error ? (
         <AlertBanner variant="error">
           Could not load donors: {error.message}
@@ -96,31 +111,67 @@ export default async function AdminSmsPage({
       ) : smsDonors.length ? (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-8">
-            <SmsComposer donors={smsDonors} selectedDonorId={params.donor} />
+            <SmsComposer
+              donors={smsDonors}
+              selectedDonorId={params.donor}
+              providerLabel={providerMeta.label}
+            />
           </div>
-          <div className="lg:col-span-4">
+          <div className="space-y-6 lg:col-span-4">
             <Card padding="lg">
               <SectionLabel tone="secondary">Recent SMS audit log</SectionLabel>
               <p className="mt-1 text-xs text-muted">
                 Logs record metadata only (message bodies and full numbers are never stored).
               </p>
-              {recentLogs && recentLogs.length > 0 ? (
+              {recentLogs.length > 0 ? (
                 <ul className="mt-4 divide-y divide-border text-xs">
                   {recentLogs.map((log) => (
-                    <li key={log.id} className="flex items-center justify-between gap-2 py-2.5">
-                      <span className="font-medium text-foreground">{log.sms_type}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-muted">
-                          {formatManilaTime(log.created_at)}
+                    <li key={log.id} className="space-y-1 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-foreground">
+                          {log.sms_type}
+                          {log.provider ? (
+                            <span className="ml-1.5 font-mono text-[10px] uppercase text-muted">
+                              ({log.provider})
+                            </span>
+                          ) : null}
                         </span>
-                        <StatusBadge status={log.status} />
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-muted">
+                            {formatManilaTime(log.created_at)}
+                          </span>
+                          <StatusBadge status={log.delivery_status ?? log.status} />
+                        </div>
                       </div>
+                      {log.error_category && (
+                        <p className="font-mono text-[11px] text-primary">
+                          Reason: {log.error_category.replaceAll('_', ' ')}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="mt-4 text-xs text-muted">No SMS logs yet.</p>
               )}
+            </Card>
+
+            <Card padding="lg" className="space-y-3">
+              <SectionLabel>SMS gateway setup steps</SectionLabel>
+              <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted">
+                <li>
+                  <strong className="text-foreground">Own Android SIM (TextBee — Recommended):</strong>{' '}
+                  Install the TextBee Android app on <span className="italic">[PLACEHOLDER: coordinator phone]</span>, sign in, disable Android battery optimization for TextBee, keep Wi-Fi/mobile data on, and set <code className="font-mono text-foreground">SMS_PROVIDER=textbee</code>, <code className="font-mono text-foreground">TEXTBEE_API_KEY</code>, and optional <code className="font-mono text-foreground">TEXTBEE_DEVICE_ID</code>.
+                </li>
+                <li>
+                  <strong className="text-foreground">Hosted PH Fallback (Semaphore):</strong>{' '}
+                  Create a Semaphore account for <span className="italic">[PLACEHOLDER: blood bank/LGU]</span>, load credits, optionally submit an NTC Sender ID, and set <code className="font-mono text-foreground">SMS_PROVIDER=semaphore</code> and <code className="font-mono text-foreground">SEMAPHORE_API_KEY</code>.
+                </li>
+                <li>
+                  <strong className="text-foreground">Delivery receipts webhook:</strong>{' '}
+                  Point TextBee webhook to <code className="font-mono text-foreground">/api/webhooks/sms/textbee</code> with <code className="font-mono text-foreground">TEXTBEE_WEBHOOK_SECRET</code>.
+                </li>
+              </ol>
             </Card>
           </div>
         </div>

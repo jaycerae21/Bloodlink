@@ -23,10 +23,12 @@ Run the SQL files in the **Supabase Dashboard → SQL Editor** in this exact ord
    - Adds `verification_grace_until` (30-day window for existing approved cardless donors), `'unverified'` state, `donor_cards.verified_until`, automatic profile sync triggers, and transactional `public.review_donor_card()` RPC.
 6. `supabase/migrations/0006_query_indexes.sql`
    - Adds composite B-tree and trigram-ready indexes on `profiles`, `blood_requests`, `donor_cards`, and audit tables for directory searches, reports, and pending queues.
-7. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
+7. `supabase/migrations/0007_sms_provider_abstraction.sql`
+   - Extends `public.sms_logs` additively with `provider`, `provider_message_id`, `delivery_status`, `error_category`, `attempt_count`, and `delivered_at` (still storing zero message bodies or full phone numbers).
+8. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
    - Runs inside a `BEGIN; ... ROLLBACK;` transaction to verify RLS isolation, privilege-escalation blocks (including `verification_grace_until`), storage folder policies, and abuse caps.
 
-> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0006`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
+> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0007`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
 
 ## 2. Promoting an Admin Account
 

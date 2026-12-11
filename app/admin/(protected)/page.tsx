@@ -235,7 +235,7 @@ export default async function AdminPage() {
             Contact donors via SMS
           </h2>
           <p className="mt-2 text-xs leading-relaxed text-muted">
-            Reach consented donors directly via Twilio for urgent donation drives or specific blood type matching.
+            Reach consented, verified donors directly via SMS for urgent donation drives or specific blood type matching.
           </p>
           <div className="mt-5 flex flex-col gap-2 border-t border-border pt-4">
             <Link
