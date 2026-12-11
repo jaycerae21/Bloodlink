@@ -9,7 +9,7 @@ import {
 import Link from 'next/link'
 import { barangays } from '@/app/barangays'
 import { hospitals } from '@/app/hospitals'
-import { PrintReportButton } from '@/app/admin/reports/PrintReportButton'
+import { PrintReportButton } from '@/app/admin/(protected)/reports/PrintReportButton'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { buttonStyles } from '@/components/ui/button-styles'
@@ -23,6 +23,7 @@ import { StatCard } from '@/components/ui/StatCard'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
+import { formatManilaDate, formatManilaDateTime } from '@/lib/date'
 import {
   getDonorVerification,
   type DonorCardDbStatus,
@@ -643,9 +644,7 @@ export default async function AdminReportsPage({
                     <div>
                       <p className="text-muted">Decided</p>
                       <p className="mt-0.5 font-mono text-foreground">
-                        {req.updated_at
-                          ? new Date(req.updated_at).toLocaleDateString()
-                          : '—'}
+                        {formatManilaDate(req.updated_at)}
                       </p>
                     </div>
                   </div>
@@ -695,9 +694,7 @@ export default async function AdminReportsPage({
                       <StatusBadge status={req.status} />
                     </td>
                     <td className="px-4 py-3.5 font-mono text-xs text-muted">
-                      {req.updated_at
-                        ? new Date(req.updated_at).toLocaleString()
-                        : '—'}
+                      {formatManilaDateTime(req.updated_at)}
                     </td>
                   </tr>
                 ))}

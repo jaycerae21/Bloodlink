@@ -1,4 +1,4 @@
-import { MfaGateClient, type TotpFactor } from '@/app/admin/mfa/MfaGateClient'
+import { MfaGateClient, type TotpFactor } from '@/app/admin/(protected)/mfa/MfaGateClient'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { requireAdmin } from '@/lib/auth'
 import { isAdminMfaRequired } from '@/lib/roles'

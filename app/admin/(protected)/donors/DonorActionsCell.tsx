@@ -3,7 +3,7 @@
 import { CreditCard, Eye, MessageSquare, SlidersHorizontal, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { DonorCardReviewDrawer } from '@/app/admin/donors/DonorCardReviewDrawer'
+import { DonorCardReviewDrawer } from '@/app/admin/(protected)/donors/DonorCardReviewDrawer'
 import { updateDonorStatus } from '@/app/auth/actions'
 import { Button, SubmitButton } from '@/components/ui/Button'
 import { buttonStyles } from '@/components/ui/button-styles'

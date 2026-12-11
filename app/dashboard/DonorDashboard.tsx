@@ -43,7 +43,9 @@ import {
   AVAILABILITY_OPTIONS,
   BLOOD_TYPES,
   MAX_OPEN_PENDING_REQUESTS,
+  MAX_UNITS_NEEDED,
 } from '@/lib/constants'
+import { formatManilaDate, formatManilaDateTime } from '@/lib/date'
 import {
   evaluateRequestEligibility,
   getDonorVerification,
@@ -142,6 +144,12 @@ export default function DonorDashboard({
     donorCardSignedUrl,
   )
   const [prevPropCard, setPrevPropCard] = useState(donorCard)
+  const [selectedAvailability, setSelectedAvailability] = useState(
+    profile.availability || 'Weekends',
+  )
+  const [prevPropAvailability, setPrevPropAvailability] = useState(
+    profile.availability,
+  )
   const [selectedSiteId, setSelectedSiteId] = useState<DonationSite['id']>(
     DONATION_SITES[0].id,
   )
@@ -151,6 +159,11 @@ export default function DonorDashboard({
     setPrevPropCard(donorCard)
     setLiveCard(donorCard)
     setLiveCardSignedUrl(donorCardSignedUrl)
+  }
+
+  if (profile.availability !== prevPropAvailability) {
+    setPrevPropAvailability(profile.availability)
+    setSelectedAvailability(profile.availability || 'Weekends')
   }
 
   const selectTab = (tab: DonorTabId) => {
@@ -641,7 +654,7 @@ export default function DonorDashboard({
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-muted">
-                          {new Date(item.created_at).toLocaleDateString()}
+                          {formatManilaDate(item.created_at)}
                         </span>
                         <StatusBadge status={item.status} />
                       </div>
@@ -664,20 +677,31 @@ export default function DonorDashboard({
               </div>
             </CardHeader>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-                <label
-                  key={day}
-                  className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong"
-                >
-                  <input
-                    type="checkbox"
-                    defaultChecked={day === 'Sat' || day === 'Sun'}
-                    className="h-4 w-4 rounded accent-primary"
-                  />
-                  <span>{day}</span>
-                </label>
-              ))}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                Quick schedule presets
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {AVAILABILITY_OPTIONS.map((option) => {
+                  const selected = selectedAvailability === option
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setSelectedAvailability(option)}
+                      className={cn(
+                        'min-h-[44px] rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer sm:min-h-[36px]',
+                        selected
+                          ? 'border-primary bg-primary text-white'
+                          : 'border-border bg-background text-foreground hover:border-border-strong',
+                      )}
+                    >
+                      {option}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -695,7 +719,8 @@ export default function DonorDashboard({
               <Select
                 name="availability"
                 label="Current status"
-                defaultValue={profile.availability}
+                value={selectedAvailability}
+                onChange={(e) => setSelectedAvailability(e.target.value)}
               >
                 {AVAILABILITY_OPTIONS.map((option) => (
                   <option key={option} value={option}>
@@ -797,10 +822,10 @@ export default function DonorDashboard({
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={10}
+                max={MAX_UNITS_NEEDED}
                 defaultValue="1"
                 label="Units needed"
-                hint="Maximum 10 units per request."
+                hint={`Maximum ${MAX_UNITS_NEEDED} units per request.`}
                 required
               />
               <Select name="urgency" label="Urgency" defaultValue="normal">
@@ -889,7 +914,7 @@ export default function DonorDashboard({
                       <StatusBadge status={req.urgency} />
                     </div>
                     <p className="truncate text-xs text-muted">
-                      {req.hospital} · {new Date(req.created_at).toLocaleString()}
+                      {req.hospital} · {formatManilaDateTime(req.created_at)}
                     </p>
                   </div>
                   <StatusBadge status={req.status} />

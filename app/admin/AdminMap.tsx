@@ -175,7 +175,7 @@ export default function AdminMap({
             </span>
             <div className="flex flex-wrap items-center gap-4 text-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-3 w-3 rounded-full border border-[#4682B4] bg-[#4682B4]/35" />
+                <span className="h-3 w-3 rounded-full border border-secondary bg-secondary/35" />
                 <span>0</span>
               </span>
               <span className="inline-flex items-center gap-1.5">

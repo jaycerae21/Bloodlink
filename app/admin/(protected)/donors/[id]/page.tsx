@@ -10,6 +10,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
+import { formatManilaDate } from '@/lib/date'
 import { getDonorVerification } from '@/lib/donor-cards'
 
 export default async function AdminDonorDetailPage({
@@ -199,7 +200,7 @@ export default async function AdminDonorDetailPage({
                     <span className="font-medium text-foreground">{log.sms_type}</span>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-muted">
-                        {new Date(log.created_at).toLocaleDateString()}
+                        {formatManilaDate(log.created_at)}
                       </span>
                       <StatusBadge status={log.status} />
                     </div>

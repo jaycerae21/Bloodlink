@@ -10,14 +10,33 @@ import { useEffect, useState } from 'react'
 // Self-host WASM so zero external CDN calls are made at runtime.
 setWasmUrl('/wasm/dotlottie-player.wasm')
 
-let warmedAnimation = false
+let cachedLottieBuffer: ArrayBuffer | null = null
+let lottieFetchPromise: Promise<ArrayBuffer | null> | null = null
+
+function loadLottieBuffer(): Promise<ArrayBuffer | null> {
+  if (cachedLottieBuffer) return Promise.resolve(cachedLottieBuffer)
+  if (typeof window === 'undefined') return Promise.resolve(null)
+  if (!lottieFetchPromise) {
+    lottieFetchPromise = fetch('/animations/loader.lottie', { cache: 'force-cache' })
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (buf && buf.byteLength > 0) {
+          cachedLottieBuffer = buf
+          return buf
+        }
+        lottieFetchPromise = null
+        return null
+      })
+      .catch(() => {
+        lottieFetchPromise = null
+        return null
+      })
+  }
+  return lottieFetchPromise
+}
 
 export function warmLottieAsset() {
-  if (warmedAnimation || typeof window === 'undefined') return
-  warmedAnimation = true
-  void fetch('/animations/loader.lottie', { cache: 'force-cache' }).catch(() => {
-    warmedAnimation = false
-  })
+  void loadLottieBuffer()
 }
 
 type DotLottieCanvasProps = {
@@ -34,6 +53,25 @@ export default function DotLottieCanvas({
   onError,
 }: DotLottieCanvasProps) {
   const [dotLottie, setDotLottie] = useState<DotLottie | null>(null)
+  const [animationData, setAnimationData] = useState<ArrayBuffer | null>(() =>
+    cachedLottieBuffer ? cachedLottieBuffer.slice(0) : null,
+  )
+
+  useEffect(() => {
+    if (animationData) return
+    let active = true
+    void loadLottieBuffer().then((buf) => {
+      if (!active) return
+      if (buf) {
+        setAnimationData(buf.slice(0))
+      } else {
+        onError()
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [animationData, onError])
 
   useEffect(() => {
     if (!dotLottie) return
@@ -62,9 +100,13 @@ export default function DotLottieCanvas({
     }
   }, [dotLottie, reducedMotion, onReady, onError])
 
+  if (!animationData) {
+    return null
+  }
+
   return (
     <DotLottieReact
-      src="/animations/loader.lottie"
+      data={animationData}
       autoplay={!reducedMotion}
       loop={!reducedMotion}
       backgroundColor="transparent"

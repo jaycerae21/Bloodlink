@@ -17,10 +17,16 @@ Run the SQL files in the **Supabase Dashboard → SQL Editor** in this exact ord
 3. `supabase/migrations/0003_sms_audit_and_abuse_limits.sql`
    - Creates `sms_logs` (metadata only, no message bodies or phone numbers) and `admin_audit_log`.
    - Adds `enforce_blood_request_limits()` trigger capping open pending requests at 3 and 24-hour submissions at 5 per donor.
-4. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql`
-   - Runs inside a `BEGIN; ... ROLLBACK;` transaction to verify RLS isolation, privilege-escalation blocks, and abuse caps.
+4. `supabase/migrations/0004_donor_cards.sql`
+   - Creates `public.donor_cards`, `donor_card_status_summary`, private `donor-cards` storage bucket (`public = false`, 5 MB), and table/storage RLS policies.
+5. `supabase/migrations/0005_donor_verification_workflow.sql`
+   - Adds `verification_grace_until` (30-day window for existing approved cardless donors), `'unverified'` state, `donor_cards.verified_until`, automatic profile sync triggers, and transactional `public.review_donor_card()` RPC.
+6. `supabase/migrations/0006_query_indexes.sql`
+   - Adds composite B-tree and trigram-ready indexes on `profiles`, `blood_requests`, `donor_cards`, and audit tables for directory searches, reports, and pending queues.
+7. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
+   - Runs inside a `BEGIN; ... ROLLBACK;` transaction to verify RLS isolation, privilege-escalation blocks (including `verification_grace_until`), storage folder policies, and abuse caps.
 
-> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0003`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
+> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0006`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
 
 ## 2. Promoting an Admin Account
 

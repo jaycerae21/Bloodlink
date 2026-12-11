@@ -17,6 +17,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import {
   LeafletZoomControls,
   MANOLO_FORTICH_BOUNDS,
+  MAP_PALETTE,
   MapResizeWatcher,
   TouchDragController,
   TouchPanToggleButton,
@@ -30,9 +31,9 @@ const TONE_PALETTE: Record<
   DonationSite['tone'],
   { color: string; fillColor: string }
 > = {
-  primary: { color: '#961B1B', fillColor: '#B22222' },
-  secondary: { color: '#3A6D99', fillColor: '#4682B4' },
-  accent: { color: '#D93B00', fillColor: '#FF4500' },
+  primary: MAP_PALETTE.primary,
+  secondary: MAP_PALETTE.secondary,
+  accent: MAP_PALETTE.accent,
 }
 
 function getAllSitesBounds(): [[number, number], [number, number]] {
@@ -206,7 +207,7 @@ export default function DonorLeafletMap({
                 center={[site.lat, site.lng]}
                 radius={isSelected ? 17 : 14}
                 pathOptions={{
-                  color: isSelected ? '#111111' : palette.color,
+                  color: isSelected ? MAP_PALETTE.selectedStroke : palette.color,
                   fillColor: palette.fillColor,
                   fillOpacity: isSelected ? 0.98 : 0.88,
                   weight: isSelected ? 3 : 2,

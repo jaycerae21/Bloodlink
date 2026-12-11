@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
-import { DonorCardReviewDrawer } from '@/app/admin/donors/DonorCardReviewDrawer'
+import { DonorCardReviewDrawer } from '@/app/admin/(protected)/donors/DonorCardReviewDrawer'
 
 export function InitialReviewDrawerTrigger({
   initialDonorId,

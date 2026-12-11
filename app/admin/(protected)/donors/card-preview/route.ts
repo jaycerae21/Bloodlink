@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAdmin } from '@/lib/auth'
-import { DONOR_CARD_BUCKET } from '@/lib/constants'
+import {
+  ADMIN_CARD_PREVIEW_TTL_SECONDS,
+  DONOR_CARD_BUCKET,
+} from '@/lib/constants'
 import { getDonorVerification } from '@/lib/donor-cards'
 
 const donorIdSchema = z.string().uuid()
@@ -86,7 +89,7 @@ export async function GET(request: NextRequest) {
 
   const { data: signed, error: signError } = await supabase.storage
     .from(DONOR_CARD_BUCKET)
-    .createSignedUrl(card.storage_path, 120)
+    .createSignedUrl(card.storage_path, ADMIN_CARD_PREVIEW_TTL_SECONDS)
 
   if (signError) {
     console.error('[admin/donors/card-preview] Sign failed:', signError.message)

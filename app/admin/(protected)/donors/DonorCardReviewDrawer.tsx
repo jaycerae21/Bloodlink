@@ -12,6 +12,7 @@ import { Loader } from '@/components/ui/Loader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { DONOR_CARD_REJECTION_PRESETS } from '@/lib/constants'
+import { formatManilaDate } from '@/lib/date'
 import type {
   DonorCardSummary,
   DonorVerificationResult,
@@ -214,7 +215,7 @@ export function DonorCardReviewDrawer({
                       <div>
                         <dt className="text-muted">Uploaded</dt>
                         <dd className="mt-0.5 font-mono text-foreground">
-                          {new Date(data.card.created_at).toLocaleDateString()}
+                          {formatManilaDate(data.card.created_at)}
                         </dd>
                       </div>
                       <div>

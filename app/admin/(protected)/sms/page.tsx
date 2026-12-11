@@ -1,5 +1,5 @@
 import { MessageSquare } from 'lucide-react'
-import SmsComposer from '@/app/admin/sms/SmsComposer'
+import SmsComposer from '@/app/admin/(protected)/sms/SmsComposer'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
@@ -9,6 +9,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { SMS_ADMIN_RATE_LIMIT_PER_HOUR, SMS_MAX_RECIPIENTS_PER_SEND } from '@/lib/constants'
+import { formatManilaTime } from '@/lib/date'
 import { getDonorVerification, type DonorCardDbStatus } from '@/lib/donor-cards'
 
 export default async function AdminSmsPage({
@@ -110,7 +111,7 @@ export default async function AdminSmsPage({
                       <span className="font-medium text-foreground">{log.sms_type}</span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-muted">
-                          {new Date(log.created_at).toLocaleTimeString()}
+                          {formatManilaTime(log.created_at)}
                         </span>
                         <StatusBadge status={log.status} />
                       </div>

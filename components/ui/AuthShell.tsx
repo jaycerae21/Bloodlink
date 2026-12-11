@@ -280,6 +280,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                   role="tabpanel"
                   aria-labelledby="auth-tab-login"
                   aria-hidden={isSignup}
+                  inert={isSignup}
                   className={cn(
                     'transition-all duration-300 ease-in-out',
                     isSignup
@@ -349,6 +350,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                   role="tabpanel"
                   aria-labelledby="auth-tab-signup"
                   aria-hidden={!isSignup}
+                  inert={!isSignup}
                   className={cn(
                     'transition-all duration-300 ease-in-out',
                     !isSignup

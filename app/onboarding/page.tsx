@@ -15,7 +15,7 @@ import { Select } from '@/components/ui/Select'
 import { SubmitButton } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Textarea'
 import { requireUser } from '@/lib/auth'
-import { CONSENT_POLICY_VERSION } from '@/lib/constants'
+import { BLOOD_TYPES, CONSENT_POLICY_VERSION } from '@/lib/constants'
 import { getDonorVerification } from '@/lib/donor-cards'
 import { isAdminProfile } from '@/lib/roles'
 
@@ -177,7 +177,7 @@ export default async function OnboardingPage({
                     hint="If you are unsure, choose “I don't know / not sure.” Blood type should be confirmed by medical staff."
                   >
                     <option value="Unknown">I don&apos;t know / not sure</option>
-                    {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => (
+                    {BLOOD_TYPES.map((type) => (
                       <option key={type}>{type}</option>
                     ))}
                   </Select>

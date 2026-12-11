@@ -4,6 +4,14 @@ import { Hand, Lock, Minus, Plus, RotateCcw } from 'lucide-react'
 import { useEffect } from 'react'
 import { useMap } from 'react-leaflet'
 
+export const MAP_PALETTE = {
+  primary: { color: '#961B1B', fillColor: '#B22222', textColor: '#FFFFFF' },
+  secondary: { color: '#3A6D99', fillColor: '#4682B4', textColor: '#FFFFFF' },
+  accent: { color: '#D93B00', fillColor: '#FF4500', textColor: '#FFFFFF' },
+  neutral: { color: '#4682B4', fillColor: '#4682B4', textColor: '#111111' },
+  selectedStroke: '#111111',
+} as const
+
 export const MANOLO_FORTICH_CENTER: [number, number] = [8.37, 124.865]
 export const MANOLO_FORTICH_DEFAULT_ZOOM = 12
 export const MANOLO_FORTICH_BOUNDS: [[number, number], [number, number]] = [

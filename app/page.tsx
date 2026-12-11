@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, Building2, CheckCircle2, HelpCircle, MapPin, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { DONATION_SITES } from '@/app/donation-sites'
 import { hospitals } from '@/app/hospitals'
 import { Badge } from '@/components/ui/Badge'
 import { buttonStyles } from '@/components/ui/button-styles'
@@ -236,14 +237,23 @@ export default async function Home() {
                     Community venues
                   </p>
                   <ul className="mt-2 space-y-1.5 text-muted">
-                    <li className="flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <span>Municipal Health Office (MHO) — Sayre Highway, Tankulan</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
-                      <span>Barangay Tankulan Covered Court</span>
-                    </li>
+                    {DONATION_SITES.map((site) => (
+                      <li key={site.id} className="flex items-start gap-2">
+                        <MapPin
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            site.tone === 'primary'
+                              ? 'text-primary'
+                              : site.tone === 'secondary'
+                                ? 'text-secondary'
+                                : 'text-accent'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {site.name} — {site.address}
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
               </div>

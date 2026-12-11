@@ -466,7 +466,7 @@ export async function updateDonorAvailability(formData: FormData) {
   revalidatePath('/dashboard')
   revalidatePath('/admin/donors')
   revalidatePath('/admin/map')
-  redirect('/dashboard?profile=updated')
+  redirect('/dashboard?tab=availability&profile=updated')
 }
 
 export async function updateSmsPreference(formData: FormData) {
@@ -493,7 +493,7 @@ export async function updateSmsPreference(formData: FormData) {
   revalidatePath('/dashboard')
   revalidatePath('/admin/sms')
   revalidatePath('/admin/donors')
-  redirect('/dashboard?profile=updated')
+  redirect('/dashboard?tab=profile&profile=updated')
 }
 
 export async function submitDataRequest(formData: FormData) {
@@ -941,9 +941,10 @@ export async function updateBloodRequestStatus(formData: FormData) {
   revalidatePath('/admin')
   revalidatePath('/admin/requests')
   revalidatePath('/admin/requests/history')
+  revalidatePath('/admin/reports')
   revalidatePath('/dashboard')
   redirect(
-    `/admin/requests/history?updated=success${smsError ? `&error=${encodeURIComponent(smsError)}` : ''}`,
+    `/admin/requests?updated=1${smsError ? `&error=${encodeURIComponent(smsError)}` : ''}`,
   )
 }
 

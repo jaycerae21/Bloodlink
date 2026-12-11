@@ -74,6 +74,17 @@ begin
     raise exception 'TEST FAILED: Donor A was able to update verification_status';
   end if;
 
+  -- 3b. Donor A cannot update verification_grace_until directly
+  blocked := false;
+  begin
+    update public.profiles set verification_grace_until = now() + interval '365 days' where id = donor_a_id;
+  exception when insufficient_privilege then
+    blocked := true;
+  end;
+  if not blocked then
+    raise exception 'TEST FAILED: Donor A was able to extend verification_grace_until';
+  end if;
+
   -- 4. Donor A cannot read Donor B's blood requests
   select count(*) into row_count from public.blood_requests where requester_id = donor_b_id;
   if row_count <> 0 then

@@ -6,10 +6,13 @@ import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Button } from '@/components/ui/Button'
 import { Loader } from '@/components/ui/Loader'
 import { cn } from '@/lib/cn'
-import { DONOR_CARD_MAX_BYTES } from '@/lib/constants'
+import {
+  DONOR_CARD_CLIENT_QUALITY,
+  DONOR_CARD_MAX_BYTES,
+  DONOR_CARD_MAX_DIMENSION_PX,
+} from '@/lib/constants'
 
 const ACCEPTED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const MAX_DIMENSION_PX = 1600
 
 async function compressImageClientSide(file: File): Promise<File> {
   if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') {
@@ -19,7 +22,10 @@ async function compressImageClientSide(file: File): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file)
     const maxEdge = Math.max(bitmap.width, bitmap.height)
-    const scale = maxEdge > MAX_DIMENSION_PX ? MAX_DIMENSION_PX / maxEdge : 1
+    const scale =
+      maxEdge > DONOR_CARD_MAX_DIMENSION_PX
+        ? DONOR_CARD_MAX_DIMENSION_PX / maxEdge
+        : 1
     const targetWidth = Math.max(1, Math.round(bitmap.width * scale))
     const targetHeight = Math.max(1, Math.round(bitmap.height * scale))
 
@@ -37,7 +43,11 @@ async function compressImageClientSide(file: File): Promise<File> {
 
     const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, outMime, outMime === 'image/png' ? undefined : 0.8),
+      canvas.toBlob(
+        resolve,
+        outMime,
+        outMime === 'image/png' ? undefined : DONOR_CARD_CLIENT_QUALITY,
+      ),
     )
 
     if (!blob || (blob.size >= file.size && scale === 1)) {

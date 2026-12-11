@@ -89,7 +89,7 @@ Exact versions below match `package.json`:
 
 | Layer | Technology | Version | Purpose | Reason for Selection |
 | :--- | :--- | :--- | :--- | :--- |
-| **Framework** | Next.js (App Router, Turbopack) | `16.3.3` | Full-stack SSR, routing, Server Actions, Route Handlers | Enables server-side auth/RLS gates and colocated mutations without a separate backend API |
+| **Framework** | Next.js (App Router, Turbopack) | `^16.5.1` | Full-stack SSR, routing, Server Actions, Route Handlers | Enables server-side auth/RLS gates and colocated mutations without a separate backend API |
 | **UI Library** | React / React DOM | `19.2.8` | Component rendering, `useFormStatus`, `useTransition`, portals | First-class async form pending states aligned with Next.js Server Actions |
 | **Language** | TypeScript (`strict: true`) | `^5` | Static type safety across client, server, and helpers | Catches schema/prop mismatches and enforces strict server/client boundaries at build time |
 | **Styling** | Tailwind CSS + `@tailwindcss/postcss` | `^4` | Swiss/Bento CSS variable tokens (`@theme inline`) and responsive layout | Zero-runtime CSS utilities mapped cleanly to central brand palette tokens |
@@ -100,7 +100,7 @@ Exact versions below match `package.json`:
 | **Maps** | `leaflet` + `react-leaflet` | `^1.9.4` / `^5.0.0` | OpenStreetMap venue and barangay coverage maps (SSR-disabled dynamic import) | Lightweight open-source mapping with zero proprietary map tile API keys |
 | **Icons & Motion** | `lucide-react` / `@lottiefiles/dotlottie-react` | `^1.89.0` / `^0.22.3` | UI iconography and self-hosted WASM transparent click/nav loader | Crisp stroke icons plus non-blocking, self-hosted Lottie feedback |
 | **Guardrails** | `server-only` | `^0.0.1` | Compile-time guard on `lib/auth.ts`, `lib/twilio.ts`, `lib/donor-cards-server.ts` | Prevents accidental client-bundle imports of server helpers or service secrets |
-| **Testing & Lint** | `vitest` / `playwright` / `eslint` (`eslint-config-next`) | `^3.2.7` / `^1.65.2` / `^9` (`16.3.3`) | Unit tests, browser responsiveness/gate verification, and static linting | Fast deterministic logic verification plus real Chromium layout checks |
+| **Testing & Lint** | `vitest` / `@playwright/test` + `@axe-core/playwright` / `eslint` (`eslint-config-next`) | `^3.2.7` / `^1.66.0` / `^9` (`^16.5.1`) | Unit tests, E2E role-boundary/a11y browser suite, and static linting | Deterministic logic verification plus real Chromium accessibility and layout checks |
 
 ---
 
@@ -140,6 +140,7 @@ flowchart LR
 ```text
 Bloodlink/
 ├── app/
+│   ├── error.tsx & global-error.tsx     # Branded runtime error boundaries (no leaked stack traces)
 │   ├── globals.css                      # Tailwind v4 tokens, Swiss typography, Leaflet popup & print CSS
 │   ├── layout.tsx                       # Root metadata, icons, Geist fonts
 │   ├── manifest.ts                      # Web app manifest referencing 192px/512px icons
@@ -158,34 +159,39 @@ Bloodlink/
 │   │   ├── DonorLeafletMap.tsx          # Client-only Leaflet venue map with bounds sync
 │   │   └── donor-card/route.ts          # Multipart POST handler validating & storing sanitized card images
 │   └── admin/
-│       ├── layout.tsx & page.tsx        # Admin guard + pending badge count + Bento overview
-│       ├── login/ & mfa/                # Hidden admin login & TOTP enrollment/AAL2 verification
-│       ├── donors/
-│       │   ├── page.tsx                 # Unified verification queue, multi-facet search, expiry column
-│       │   ├── DonorActionsCell.tsx     # Donor status popover + review drawer trigger + SMS link
-│       │   ├── DonorCardReviewDrawer.tsx # Signed-URL image review + editable card #/expiry + Next Pending
-│       │   ├── card-preview/route.ts    # Admin-only JSON endpoint generating 120s signed URLs
-│       │   └── [id]/page.tsx            # Explicit single-donor view (isolated health disclosure view)
-│       ├── requests/
-│       │   ├── page.tsx                 # Queue showing requester verification badges & lapsed flags
-│       │   └── history/page.tsx         # Redirects legacy bookmarks cleanly to /admin/reports
-│       ├── reports/
-│       │   ├── page.tsx                 # Filtered analytics, SVG charts, verification counts, decision log
-│       │   ├── PrintReportButton.tsx    # Print / Save as PDF trigger
-│       │   └── export/route.ts          # Formula-escaped UTF-8 BOM CSV export route
-│       ├── sms/                         # Verified & consented SMS composer & audit log
-│       └── map/                         # Admin 22-barangay verified active donor coverage map
+│       ├── login/page.tsx               # Publicly unlinked admin login route (outside protected group)
+│       └── (protected)/                 # Authenticated AAL2-capable admin layout & sidebar group
+│           ├── layout.tsx & page.tsx    # Admin guard + pending badge count + Bento overview
+│           ├── mfa/page.tsx             # TOTP enrollment / AAL2 verification
+│           ├── donors/
+│           │   ├── page.tsx             # Unified verification queue, multi-facet search, expiry column
+│           │   ├── DonorActionsCell.tsx # Donor status popover + review drawer trigger + SMS link
+│           │   ├── DonorCardReviewDrawer.tsx # Signed-URL image review + editable card #/expiry + Next Pending
+│           │   ├── card-preview/route.ts # Admin-only JSON endpoint generating 120s signed URLs
+│           │   └── [id]/page.tsx        # Explicit single-donor view (isolated health disclosure view)
+│           ├── requests/
+│           │   ├── page.tsx             # Queue showing requester verification badges & lapsed flags
+│           │   └── history/page.tsx     # Redirects legacy bookmarks cleanly to /admin/reports
+│           ├── reports/
+│           │   ├── page.tsx             # Filtered analytics, SVG charts, verification counts, decision log
+│           │   ├── PrintReportButton.tsx # Print / Save as PDF trigger
+│           │   └── export/route.ts      # Formula-escaped UTF-8 BOM CSV export route
+│           ├── sms/                     # Verified & consented SMS composer & audit log
+│           └── map/                     # Admin 22-barangay verified active donor coverage map
 ├── components/ui/                       # Shared design system primitives (AppShell, AuthShell, Sidebar, Loader, Card, DataTable, FileDropzone, ImagePreview, StatusBadge, Skeleton, etc.)
 ├── hooks/useDelayedPending.ts           # 135ms delay / 400ms minimum hold timer hook
-├── lib/                                 # Server & shared business logic (auth, roles, donor-cards, reports, donor-search, phone, status, twilio, validation, constants)
+├── lib/                                 # Server & shared business logic (auth, roles, donor-cards, reports, donor-search, date, phone, status, twilio, validation, constants)
 ├── utils/supabase/                      # SSR & browser Supabase client factories
 ├── supabase/
-│   ├── migrations/0001..0005_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS & storage setup
+│   ├── migrations/0001..0006_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS, indexes & storage setup
 │   ├── admin_promote.sql                # Owner-run SQL script to promote an admin account
 │   └── tests/                           # Transactional SQL RLS & storage verification scripts
 ├── docs/                                # ADMIN_SETUP.md and SECURITY.md manual checklists
 ├── public/                              # Cropped logos, manifest icons, Loader WASM & loader.lottie
-├── tests/                               # Vitest unit test suites
+├── tests/
+│   ├── *.test.ts                        # Vitest unit test suites
+│   └── e2e/                             # Playwright + axe-core end-to-end & mock-Supabase harness
+├── playwright.config.ts                 # Chromium E2E test configuration (ports 3460 & 54399)
 ├── proxy.ts                             # Next.js 16 SSR cookie refresh & route gating
 └── next.config.ts                       # CSP, HSTS, X-Frame-Options, Permissions-Policy headers
 ```
@@ -338,7 +344,7 @@ flowchart LR
 ## 11. UI/UX Design System
 
 - **Palette Tokens (`app/globals.css`):**
-  - Brand Primary `#B22222` (`--primary`), Critical/Urgent `#FF0000` (`--critical`), Accent `#FF4500` (`--accent`), Success/Verified `#00CED1` with high-contrast dark ink `#062E2F` (`--success` / `--success-ink`), Secondary `#4682B4` (`--secondary`), Pending Amber `#FEF3C7`/`#78350F`, Off-White Canvas `#FAFAF8` (`--background`), Card Surface `#FFFFFF`, Near-Black Text `#111111`.
+  - Brand Primary `#B22222` (`--primary`), Critical/Urgent `#D90000` (`--critical`, calibrated for WCAG AA text & badge contrast), Accent `#FF4500` (`--accent`, paired with `#111111` ink on badges), Success/Verified `#00CED1` with high-contrast dark ink `#062E2F` (`--success` / `--success-ink`), Secondary `#366A97` (`--secondary`, calibrated `>= 4.5:1`), Pending Amber `#FEF3C7`/`#78350F`, Off-White Canvas `#FAFAF8` (`--background`), Card Surface `#FFFFFF`, Near-Black Text `#111111`.
 - **Typography & Layout:** Swiss/International typographic hierarchy using **Geist** sans & mono (`tabular-nums` for metrics and units), `SectionLabel` uppercase micro-labels, `8px` spacing discipline, shared `0.5rem` (`8px`) corner radius, and 12-column responsive Bento grids (`320px` single-column -> tablet 2-col -> desktop 12-col).
 - **Navigation Shell (`AppShell`, `Sidebar`):** Shared collapsible fixed rail (`64px` collapsed -> `240px` hover/focus overlay without layout reflow on `md+`) and off-canvas drawer + sticky topbar on `<768px` phones with `44px` minimum touch targets and persistent footer logout.
 - **Loading & Accessibility:** Immediate delayed feedback via `useDelayedPending` (`135ms` delay, `400ms` min hold) triggering inline button/nav `<Loader />` and a transparent screen-centered `xl` (`clamp(72px, 10vw, 96px)`) dotLottie indicator (`CenteredScreenLoader`), paired with route-level `loading.tsx` skeletons and `prefers-reduced-motion` fallbacks.
@@ -378,7 +384,8 @@ Execute these scripts sequentially in **Supabase Dashboard -> SQL Editor** (do *
 3. `supabase/migrations/0003_sms_audit_and_abuse_limits.sql` — Creates `sms_logs`, `admin_audit_log`, and database blood request cap triggers (`3` open / `5` daily).
 4. `supabase/migrations/0004_donor_cards.sql` — Creates `public.donor_cards`, `donor_card_status_summary`, private `donor-cards` bucket (`public = false`, 5 MB), and table/storage RLS.
 5. `supabase/migrations/0005_donor_verification_workflow.sql` — Adds `verification_grace_until` (default `30 days` for already-approved cardless donors), `'unverified'` state, `donor_cards.verified_until`, automatic profile status sync triggers, and transactional `public.review_donor_card()` RPC.
-6. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
+6. `supabase/migrations/0006_query_indexes.sql` — Adds query performance indexes for directory search, request filtering, active card lookup, and audit logs.
+7. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
 
 ### Storage Bucket Setup
 Migration `0004_donor_cards.sql` creates `storage.buckets` (`id = 'donor-cards'`, `public = false`, `file_size_limit = 5242880`). If your Supabase permissions restrict SQL inserts into `storage.buckets`, create a private bucket named **`donor-cards`** manually via **Supabase Dashboard -> Storage -> New Bucket** (leave **Public bucket** toggled OFF, 5 MB limit) and re-run `0004` policies.
@@ -394,6 +401,8 @@ npm run dev      # Start local development server (http://localhost:3000)
 npm run lint     # Run ESLint 9 checks
 npx tsc --noEmit # Verify strict TypeScript types
 npm test         # Execute Vitest unit test suite
+npm run test:e2e # Run Chromium Playwright E2E + role-boundary + responsiveness suite
+npm run test:a11y # Run Playwright + axe-core WCAG 2.0/2.1 AA subset
 npm run build    # Build production Next.js bundle
 npm run start    # Serve production build
 ```
@@ -419,17 +428,25 @@ Before launch, complete the manual dashboard and governance items listed in [doc
   - `tests/donor-search.test.ts` — Initials matching, blood type normalization (`a neg`, `O+`), wildcard escaping, and Filter hygiene.
   - `tests/reports.test.ts` — Aggregations, turnaround calculation, separated blood/unit counts, and Excel-safe CSV formula escaping.
   - `tests/validation.test.ts`, `tests/phone.test.ts`, `tests/donation-sites.test.ts` — Input schemas, PH phone formatting, and typed venue integrity.
+- **Automated E2E, Boundary & Accessibility Suite (`npm run test:e2e` / `npm run test:a11y` via Playwright + `@axe-core/playwright`):** Runs Chromium end-to-end flows (`tests/e2e/01`–`04`) against a deterministic mock Supabase + Twilio server (`tests/e2e/mock-supabase-server.mjs`), covering public/auth redirects, 2-step onboarding, upload rejection of malformed/oversized/spoofed files, all 5 donor verification states, cross-role server-action bypass attempts, admin directory search/review/SMS/reports/CSV/map, 320px–2560px responsive overflow, sidebar collapse/hover/drawer states, `prefers-reduced-motion`, and WCAG 2.0/2.1 AA checks.
 - **Database RLS Assertions:** `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` verify cross-user isolation, non-admin RPC blocks, and atomic upload/replace/delete status sync.
-- **CI Pipeline (`.github/workflows/ci.yml`):** Executes `npm run lint`, `npx next typegen && npx tsc --noEmit`, `npm test`, and `npm run build`.
+- **CI Pipeline (`.github/workflows/ci.yml`):** Executes `npm run lint`, `npx next typegen && npx tsc --noEmit`, `npm test`, `npm run test:e2e`, and `npm run build`.
 
 ---
 
-## 15. Limitations, Future Work, and Glossary
+## 15. Limitations, Future Work, Changelog & Glossary
+
+### Audit Changelog (`feature/donor-verification-flow`)
+- **Admin Login Routing Fix:** Moved protected admin routes into `app/admin/(protected)/` so `/admin/login` is publicly reachable by signed-out administrators without inheriting `requireAdmin()`.
+- **Request Status & Tab UX Fixes:** Updated `updateBloodRequestStatus` to redirect cleanly to `/admin/requests?updated=1` (preserving status & SMS feedback), kept donor availability/SMS preference updates anchored on `?tab=availability` / `?tab=profile`, and replaced static `Mon..Sun` availability checkboxes with synced schedule preset buttons.
+- **Data & Config Consolidation:** Synchronized landing venues from `DONATION_SITES` (adding NBSC), unified urgency labels across filters and reports, extracted image/URL/map constants into `lib/constants.ts` and `LeafletMapControls.tsx`, standardized Manila timezone formatting in `lib/date.ts`, and added `app/error.tsx` & `app/global-error.tsx`.
+- **Security, Contrast & Performance:** Upgraded Next.js to `^16.5.1` (0 production audit vulnerabilities), added `metadataBase`, provisioned `0006_query_indexes.sql`, fixed `inert` handling in `AuthShell`, calibrated `--secondary` (`#366A97`), `--critical` (`#D90000`), and accent badge contrast (`#111111` on `#FF4500`) to meet WCAG 2.1 AA, and cleaned unused boilerplate assets.
+- **Maintaining Docs:** When routes, migrations (`supabase/migrations/`), or environment flags change, update `README.md` (Section 6, Section 12, and this Changelog) and `docs/ADMIN_SETUP.md` in the same change.
 
 ### Limitations and Future Work
 - **Inventory & Assignment UI:** `blood_inventory` and `blood_assignments` tables have schemas and admin RLS policies (`0002`), but dedicated UI pages to increment/decrement blood unit stock or assign donors to requests are not yet implemented.
 - **Automated Two-Way SMS & Expiry Notifications:** `sms_opt_out` is toggled inside the donor dashboard; incoming carrier `STOP` webhooks and automated pre-expiry SMS reminders (`expiring_soon` / grace reminders) remain future enhancements.
-- **End-to-End Authenticated Browser Harness:** Automated E2E tests against a seeded live Supabase Auth/Storage sandbox are not yet committed to CI.
+- **Live Supabase Staging E2E:** CI runs deterministic Chromium E2E tests against `mock-supabase-server.mjs`; running an additional smoke test against a live staging Supabase Auth/Storage project remains recommended before production cutover.
 
 ### Glossary
 | Term | Definition |
