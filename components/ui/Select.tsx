@@ -59,7 +59,9 @@ export function Select({
           aria-hidden="true"
         />
       </div>
-      {hint && !error && <p className="text-xs leading-relaxed text-muted">{hint}</p>}
+      {hint && !error && (
+        <p className="text-xs leading-relaxed text-muted text-pretty">{hint}</p>
+      )}
       {error && (
         <p role="alert" className="text-xs font-medium text-primary">
           {error}
