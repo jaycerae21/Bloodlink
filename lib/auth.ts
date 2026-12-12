@@ -1,65 +1,57 @@
 import 'server-only'
 
 import { redirect } from 'next/navigation'
-import { CONSENT_POLICY_VERSION } from '@/lib/constants'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 import {
-  getDonorVerification,
-  type DonorCardSummary,
-} from '@/lib/donor-cards'
-import {
-  isAdminMfaRequired,
-  isAdminProfile,
-  needsAdminMfaChallenge,
-} from '@/lib/roles'
+  resolveAccountContext,
+  type AccountSessionContext,
+  type ActiveDonorCardWithPath,
+  type AuthenticatedProfile,
+} from '@/lib/session'
 import { createClient } from '@/utils/supabase/server'
 
-export type AuthenticatedProfile = {
-  id: string
-  email: string | null
-  full_name: string | null
-  contact_number: string | null
-  barangay: string | null
-  blood_type: string | null
-  availability: string | null
-  role: 'donor' | 'admin'
-  consent: boolean
-  sms_opt_out: boolean
-  verification_status: 'unverified' | 'pending' | 'approved' | 'rejected'
-  verification_grace_until: string | null
-  donor_status: 'active' | 'inactive' | 'unavailable' | 'deferred'
-  previous_donation_count: number
-  medical_condition_status: 'yes' | 'no' | 'prefer_not_to_say'
-}
+export type { ActiveDonorCardWithPath, AuthenticatedProfile, AccountSessionContext }
 
-export type ActiveDonorCardWithPath = DonorCardSummary & {
-  storage_path: string
-}
-
-const SAFE_PROFILE_SELECT =
-  'id, email, full_name, contact_number, barangay, blood_type, availability, role, consent, sms_opt_out, verification_status, verification_grace_until, donor_status, previous_donation_count, medical_condition_status'
-
-export async function requireUser() {
+/**
+ * Shared optional session + strict role context helper.
+ * Reads role strictly from public.profiles.role via resolveAccountContext().
+ */
+export async function getOptionalSessionContext(options?: {
+  checkMfa?: boolean
+}) {
   const supabase = await createClient()
   const { data, error } = await supabase.auth.getUser()
 
   if (error || !data.user) {
-    redirect('/login')
+    return null
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select(SAFE_PROFILE_SELECT)
-    .eq('id', data.user.id)
-    .maybeSingle<AuthenticatedProfile>()
-
-  if (profileError) {
-    console.error('[auth] Failed to load profile:', profileError.message)
-  }
-
+  const context = await resolveAccountContext(supabase, data.user, options)
   return {
     supabase,
-    user: data.user,
-    profile: profile ?? null,
+    ...context,
+  }
+}
+
+/**
+ * Shared required session + strict role context helper.
+ * Redirects unauthenticated visitors to /login.
+ */
+export async function getSessionContext(options?: { checkMfa?: boolean }) {
+  const ctx = await getOptionalSessionContext(options)
+  if (!ctx) {
+    redirect('/login')
+  }
+  return ctx
+}
+
+export async function requireUser() {
+  const ctx = await getSessionContext({ checkMfa: false })
+  return {
+    supabase: ctx.supabase,
+    user: ctx.user,
+    profile: ctx.profile,
+    role: ctx.role,
   }
 }
 
@@ -68,47 +60,27 @@ export async function requireUser() {
  * without yet requiring Step 2 (donor card upload). Used by Onboarding Step 2 & card upload.
  */
 export async function requireConsentedUser() {
-  const { supabase, user, profile } = await requireUser()
+  const ctx = await getSessionContext({ checkMfa: false })
 
-  if (isAdminProfile(profile)) {
+  if (ctx.role === 'admin') {
     redirect('/admin')
   }
 
-  const [{ data: consentRecord, error: consentError }, { data: activeCard }] =
-    await Promise.all([
-      supabase
-        .from('consent_records')
-        .select('id, policy_version, accepted_at')
-        .eq('user_id', user.id)
-        .eq('policy_version', CONSENT_POLICY_VERSION)
-        .maybeSingle(),
-      supabase
-        .from('donor_cards')
-        .select(
-          'id, donor_id, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at, storage_path',
-        )
-        .eq('donor_id', user.id)
-        .is('superseded_at', null)
-        .maybeSingle<ActiveDonorCardWithPath>(),
-    ])
-
-  if (consentError) {
-    console.error('[auth] Failed to check consent_records:', consentError.message)
+  if (ctx.role === null || !ctx.profile) {
+    redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
   }
 
-  if (!consentRecord || !profile) {
+  if (!ctx.hasConsent || !ctx.consentRecord || !ctx.verification) {
     redirect('/onboarding')
   }
 
-  const verification = getDonorVerification(profile, activeCard ?? null)
-
   return {
-    supabase,
-    user,
-    profile,
-    consentRecord,
-    activeCard: activeCard ?? null,
-    verification,
+    supabase: ctx.supabase,
+    user: ctx.user,
+    profile: ctx.profile,
+    consentRecord: ctx.consentRecord,
+    activeCard: ctx.activeCard,
+    verification: ctx.verification,
   }
 }
 
@@ -131,29 +103,19 @@ export async function requireConsentedDonor() {
 }
 
 export async function requireAdmin(options?: { skipMfaCheck?: boolean }) {
-  const { supabase, user, profile } = await requireUser()
+  const ctx = await getSessionContext({ checkMfa: !options?.skipMfaCheck })
 
-  if (!isAdminProfile(profile) || !profile) {
+  if (ctx.role !== 'admin' || !ctx.profile) {
     redirect('/login')
   }
 
-  if (isAdminMfaRequired() && !options?.skipMfaCheck) {
-    const { data: aalData, error: aalError } =
-      await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-
-    if (aalError) {
-      console.error('[auth] Failed to inspect MFA level:', aalError.message)
-      redirect('/admin/mfa')
-    }
-
-    if (needsAdminMfaChallenge(aalData, true)) {
-      redirect('/admin/mfa')
-    }
+  if (ctx.needsMfaChallenge && !options?.skipMfaCheck) {
+    redirect('/admin/mfa')
   }
 
   return {
-    supabase,
-    user,
-    profile,
+    supabase: ctx.supabase,
+    user: ctx.user,
+    profile: ctx.profile,
   }
 }
