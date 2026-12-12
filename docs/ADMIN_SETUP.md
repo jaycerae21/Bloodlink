@@ -38,7 +38,7 @@ Public signup (`/signup`) always creates `role = 'donor'`. There is **no** in-ap
 2. Open [supabase/admin_promote.sql](file:///C:/bloodlink/Bloodlink/supabase/admin_promote.sql).
 3. Replace `'admin@example.com'` with the administrator's exact email address.
 4. Run the script in the **Supabase SQL Editor**.
-5. The administrator can now sign in at `/admin/login` (not linked publicly).
+5. If the administrator was already logged in before promotion, have them log out and sign back in at `/admin/login` (or `/login`) so their session refreshes cleanly.
 
 ## 3. Enabling Admin TOTP MFA (Optional Opt-In)
 
