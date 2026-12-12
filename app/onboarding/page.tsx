@@ -14,41 +14,26 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { SubmitButton } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Textarea'
-import { requireUser } from '@/lib/auth'
-import { BLOOD_TYPES, CONSENT_POLICY_VERSION } from '@/lib/constants'
-import { getDonorVerification } from '@/lib/donor-cards'
-import { isAdminProfile } from '@/lib/roles'
+import { getSessionContext } from '@/lib/auth'
+import { BLOOD_TYPES } from '@/lib/constants'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
 export default async function OnboardingPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; step?: string; card?: string }>
 }) {
-  const { supabase, user, profile } = await requireUser()
+  const ctx = await getSessionContext({ checkMfa: true })
 
-  if (isAdminProfile(profile)) {
-    redirect('/admin')
+  if (ctx.role === 'admin') {
+    redirect(ctx.destination ?? '/admin')
   }
 
-  const [{ data: consentRecord }, { data: activeCard }] = await Promise.all([
-    supabase
-      .from('consent_records')
-      .select('id, policy_version')
-      .eq('user_id', user.id)
-      .eq('policy_version', CONSENT_POLICY_VERSION)
-      .maybeSingle(),
-    supabase
-      .from('donor_cards')
-      .select(
-        'id, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
-      )
-      .eq('donor_id', user.id)
-      .is('superseded_at', null)
-      .maybeSingle(),
-  ])
+  if (ctx.role !== 'donor' || !ctx.profile || !ctx.verification) {
+    redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
+  }
 
-  const hasConsent = Boolean(consentRecord && profile)
-  const verification = getDonorVerification(profile, activeCard ?? null)
+  const { user, profile, hasConsent, verification } = ctx
 
   if (hasConsent && (verification.hasActiveCard || verification.isGraceActive)) {
     redirect('/dashboard')
