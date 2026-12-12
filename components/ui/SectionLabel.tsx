@@ -11,7 +11,7 @@ const toneStyles: Record<NonNullable<SectionLabelProps['tone']>, string> = {
   muted: 'text-muted',
   secondary: 'text-secondary',
   critical: 'text-critical',
-  white: 'text-white/80',
+  white: 'text-white',
 }
 
 export function SectionLabel({
