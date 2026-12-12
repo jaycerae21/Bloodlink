@@ -1,10 +1,39 @@
-import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
-import { requireConsentedUser } from '@/lib/auth'
+import { NextResponse } from 'next/server'
+import { getOptionalSessionContext } from '@/lib/auth'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
 export async function POST(request: Request) {
-  const { supabase, user } = await requireConsentedUser()
+  const ctx = await getOptionalSessionContext({ checkMfa: false })
+
+  if (!ctx) {
+    return NextResponse.json(
+      { ok: false, error: 'Authentication required.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  if (ctx.role === 'admin') {
+    return NextResponse.json(
+      { ok: false, error: 'Administrators cannot upload donor cards.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  if (ctx.role !== 'donor' || !ctx.profile) {
+    return NextResponse.json(
+      { ok: false, error: UNDETERMINED_ROLE_ERROR },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  if (!ctx.hasConsent) {
+    return NextResponse.json(
+      { ok: false, error: 'Complete privacy onboarding before uploading a donor card.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
 
   let formData: FormData
   try {
@@ -17,8 +46,8 @@ export async function POST(request: Request) {
   }
 
   const result = await processAndStoreDonorCard({
-    supabase,
-    userId: user.id,
+    supabase: ctx.supabase,
+    userId: ctx.user.id,
     formData,
   })
 
