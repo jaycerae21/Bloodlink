@@ -57,7 +57,7 @@ export function AuthBrandPanel({
       aria-hidden={!isActive}
       inert={!isActive}
       className={cn(
-        'auth-brand-grid grid h-full min-h-[100dvh] w-full grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-y-6 bg-[#AA1E21] px-6 py-7 text-white md:px-8 lg:px-10 xl:px-12 xl:py-8',
+        'auth-brand-grid grid h-full min-h-[100dvh] w-full grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-y-6 bg-brand-art px-6 py-7 text-white md:px-8 lg:px-10 xl:px-12 xl:py-8',
         className,
       )}
     >
@@ -70,7 +70,7 @@ export function AuthBrandPanel({
         >
           <Logo variant="white" size="md" priority className="h-8 w-auto lg:h-9" />
         </Link>
-        <span className="inline-flex shrink-0 items-center rounded-md border border-white/45 bg-[#AA1E21] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+        <span className="inline-flex shrink-0 items-center rounded-md border border-white/45 bg-brand-art px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
           Manolo Fortich
         </span>
       </div>

@@ -38,7 +38,7 @@ export const AUTH_INTERCHANGE_CONFIG = {
   // Reduced motion fallback
   reducedMotionCrossfadeMs: 150,
   // Container background behind panels (sampled #AA1E21 from auth-grid-bg.png)
-  containerBgClass: 'bg-[#AA1E21]',
+  containerBgClass: 'bg-brand-art',
 } as const
 
 type SwapPhase = 'idle' | 'swapping' | 'reduced-fading'

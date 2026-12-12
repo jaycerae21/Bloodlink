@@ -1,8 +1,31 @@
-import { AlertTriangle, ArrowRight, Building2, CheckCircle2, HelpCircle, MapPin, ShieldCheck } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  MapPin,
+  ShieldCheck,
+} from 'lucide-react'
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { barangays } from '@/app/barangays'
 import { DONATION_SITES } from '@/app/donation-sites'
 import { hospitals } from '@/app/hospitals'
+import { BarangayTicker } from '@/components/landing/BarangayTicker'
+import { BloodTypeGuideCard } from '@/components/landing/BloodTypeGuideCard'
+import { HeroBento } from '@/components/landing/HeroBento'
+import { HowItWorksSequence } from '@/components/landing/HowItWorksSection'
+import {
+  CONTACT_PLACEHOLDER,
+  ELIGIBILITY_ITEMS,
+  ELIGIBILITY_NOTICE,
+  EMERGENCY_NOTICE_TEXT,
+  FAQ_ITEMS,
+} from '@/components/landing/landing-content'
+import { LandingHeader } from '@/components/landing/LandingHeader'
 import { Badge } from '@/components/ui/Badge'
 import { buttonStyles } from '@/components/ui/button-styles'
 import { Card } from '@/components/ui/Card'
@@ -12,6 +35,41 @@ import { CONSENT_POLICY_VERSION } from '@/lib/constants'
 import { getDonorVerification } from '@/lib/donor-cards'
 import { resolvePostLoginDestination, resolveProfileRole } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/server'
+
+export const metadata: Metadata = {
+  title: 'BloodLink — Community Blood Donor Coordination | Manolo Fortich',
+  description:
+    'Register as a blood donor, keep your availability current, and coordinate hospital blood requests across Manolo Fortich, Bukidnon.',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    title: 'BloodLink — Community Blood Donor Coordination',
+    description:
+      'Connect willing blood donors and coordinate hospital blood requests across Manolo Fortich, Bukidnon.',
+    type: 'website',
+    images: [{ url: '/opengraph-image.png', alt: 'BloodLink Manolo Fortich' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'BloodLink — Community Blood Donor Coordination',
+    description:
+      'Connect willing blood donors and coordinate hospital blood requests across Manolo Fortich, Bukidnon.',
+    images: ['/opengraph-image.png'],
+  },
+}
+
+const SITE_TONE_BORDER: Record<'primary' | 'secondary' | 'accent', string> = {
+  primary: 'border-t-primary',
+  secondary: 'border-t-secondary',
+  accent: 'border-t-accent',
+}
+
+const SITE_TONE_TEXT: Record<'primary' | 'secondary' | 'accent', string> = {
+  primary: 'text-primary',
+  secondary: 'text-secondary',
+  accent: 'text-accent-border',
+}
 
 export default async function Home() {
   const supabase = await createClient()
@@ -51,80 +109,39 @@ export default async function Home() {
     )
   }
 
-  const steps = [
-    {
-      step: '01',
-      title: 'Register & consent',
-      body: 'Sign up with your Manolo Fortich barangay and contact number, then complete RA 10173 privacy onboarding.',
-    },
-    {
-      step: '02',
-      title: 'Keep availability current',
-      body: 'Set your self-reported blood type, schedule, and SMS preferences so coordinators know when you can help.',
-    },
-    {
-      step: '03',
-      title: 'Coordinate requests',
-      body: 'Submit hospital blood requests for review and receive verified SMS status updates from administrators.',
-    },
-  ]
-
-  const faqs = [
-    {
-      q: 'Does registering confirm my blood type or medical eligibility?',
-      a: 'No. Blood type and health disclosures are self-reported for coordination only. Final screening and typing are performed by hospital or blood bank medical staff.',
-    },
-    {
-      q: 'Can I opt out of SMS messages or remove my data?',
-      a: 'Yes. You can opt out of SMS notifications or submit a data export or deletion request anytime from your Donor Dashboard profile.',
-    },
-    {
-      q: 'What if someone needs blood in an immediate life-threatening emergency?',
-      a: 'Go directly to the nearest hospital emergency department or call 911. BloodLink is a coordination tool, not an emergency dispatch service.',
-    },
-  ]
-
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background text-foreground">
-      {/* Slim Header (no public admin link) */}
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-xs">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-8">
-          <Link href="/" className="inline-flex min-h-[44px] items-center">
-            <Logo variant="full" size="sm" priority />
-          </Link>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:outline-2 focus:outline-white"
+      >
+        Skip to main content
+      </a>
 
-          <nav aria-label="Primary" className="flex items-center gap-2">
-            <Link href="/login" className={buttonStyles({ variant: 'outline', size: 'sm' })}>
-              Log in
-            </Link>
-            <Link href="/signup" className={buttonStyles({ variant: 'primary', size: 'sm' })}>
-              Sign up
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <LandingHeader />
 
-      <main className="flex-1">
-        {/* Emergency Disclaimer Banner */}
-        <div className="border-b border-border bg-surface-muted">
-          <div className="mx-auto flex max-w-6xl items-start gap-2.5 px-4 py-2.5 text-xs text-foreground sm:items-center sm:px-8">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-primary sm:mt-0" aria-hidden="true" />
-            <p>
-              This platform coordinates donors and requests. It is not an emergency service. In an emergency go to the nearest hospital or call 911.
-            </p>
+      <main id="main-content" className="flex-1">
+        {/* Emergency-Use Notice */}
+        <div className="border-y border-primary/25 bg-surface">
+          <div className="mx-auto flex max-w-6xl items-start gap-2.5 px-4 py-2.5 text-xs font-medium text-foreground sm:items-center sm:px-8">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-primary sm:mt-0"
+              aria-hidden="true"
+            />
+            <p className="text-pretty">{EMERGENCY_NOTICE_TEXT}</p>
           </div>
         </div>
 
-        {/* Hero */}
-        <section className="mx-auto max-w-6xl px-4 py-12 sm:px-8 lg:py-20">
-          <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+        {/* Hero (Off-white canvas #FAFAF8) */}
+        <section className="bg-background py-12 sm:py-16 lg:py-20">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-8 lg:grid-cols-12 lg:gap-12">
             <div className="animate-fade-up lg:col-span-7">
               <SectionLabel>Manolo Fortich, Bukidnon</SectionLabel>
-              <h1 className="mt-4 text-[clamp(2rem,4.5vw,3.5rem)] font-bold leading-[1.06] tracking-tight text-foreground">
+              <h1 className="mt-4 text-[clamp(2rem,4.5vw,3.35rem)] font-bold leading-[1.06] tracking-tight text-foreground [text-wrap:balance]">
                 Connect willing donors with people who need blood.
               </h1>
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-                Register once across Manolo Fortich&apos;s 22 barangays, keep your availability up to date, and coordinate hospital blood requests safely.
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted text-pretty sm:text-lg">
+                Keep your availability current across Manolo Fortich&apos;s {barangays.length} barangays so hospital blood requests reach nearby donors cleanly.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -138,132 +155,195 @@ export default async function Home() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 lg:col-span-5">
-              <Card className="border-primary/20 bg-primary text-white">
-                <SectionLabel tone="white">Coverage</SectionLabel>
-                <p className="mt-3 font-mono text-4xl font-bold tabular-nums">22</p>
-                <p className="mt-1.5 text-xs text-white/85">Barangays mapped</p>
+            <HeroBento />
+          </div>
+        </section>
+
+        {/* 22-Barangay Strip (White surface) */}
+        <BarangayTicker />
+
+        {/* How It Works (Off-white canvas) */}
+        <section
+          id="how-it-works"
+          className="scroll-mt-20 bg-background py-16 sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-8">
+            <div className="max-w-2xl">
+              <SectionLabel>How it works</SectionLabel>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl [text-wrap:balance]">
+                Three connected steps from signup to coordination
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted text-pretty sm:text-base">
+                Every donor profile starts with RA 10173 privacy consent and one-time donor card upload before blood requests are enabled.
+              </p>
+            </div>
+
+            <HowItWorksSequence />
+          </div>
+        </section>
+
+        {/* Who Can Donate & Blood Type Guide (White surface) */}
+        <section
+          id="who-can-donate"
+          className="scroll-mt-20 border-t border-border bg-surface py-16 sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-8">
+            <div className="max-w-2xl">
+              <SectionLabel>Who can donate</SectionLabel>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl [text-wrap:balance]">
+                General donor guidance and blood group reference
+              </h2>
+            </div>
+
+            <div className="mt-8 grid items-start gap-6 lg:grid-cols-12">
+              <Card className="bg-background lg:col-span-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold tracking-tight text-foreground">
+                    Donor eligibility checklist
+                  </h3>
+                  <Badge variant="pending">Blood bank confirmation required</Badge>
+                </div>
+
+                <div className="mt-4 rounded-lg border border-pending-border bg-pending-bg px-4 py-3 text-sm font-medium text-pending-ink">
+                  {ELIGIBILITY_NOTICE}
+                </div>
+
+                <ul className="mt-5 space-y-3.5 text-sm leading-relaxed text-foreground">
+                  {ELIGIBILITY_ITEMS.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className="mt-0.5 h-4 w-4 shrink-0 text-secondary"
+                        aria-hidden="true"
+                      />
+                      <span className="text-pretty">{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </Card>
-              <Card className="border-success-border bg-success text-success-ink">
-                <SectionLabel className="text-success-ink/80">Privacy</SectionLabel>
-                <p className="mt-3 text-xl font-bold tracking-tight">RA 10173</p>
-                <p className="mt-1.5 text-xs text-success-ink/85">Explicit donor consent</p>
-              </Card>
-              <Card className="col-span-2">
-                <SectionLabel tone="secondary">Local hospitals</SectionLabel>
-                <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-                  {hospitals.length} Partner Facilities
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  Plus MHO &amp; Barangay Tankulan Covered Court donation venues
-                </p>
-              </Card>
+
+              <div className="lg:col-span-6">
+                <BloodTypeGuideCard />
+              </div>
             </div>
           </div>
         </section>
 
-        {/* 3-Step How It Works */}
-        <section className="border-t border-border bg-surface py-12">
+        {/* Where to Donate (Off-white canvas) */}
+        <section
+          id="where-to-donate"
+          className="scroll-mt-20 border-t border-border bg-background py-16 sm:py-20"
+        >
           <div className="mx-auto max-w-6xl px-4 sm:px-8">
-            <SectionLabel>How it works</SectionLabel>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-              Three steps to coordinate donations
-            </h2>
-            <div className="mt-6 grid gap-4 md:grid-cols-3">
-              {steps.map((item) => (
-                <Card key={item.step} className="bg-background">
-                  <span className="font-mono text-xs font-bold text-primary">{item.step}</span>
-                  <h3 className="mt-2 text-base font-semibold text-foreground">{item.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted">{item.body}</p>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <SectionLabel tone="secondary">Where to donate</SectionLabel>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl [text-wrap:balance]">
+                  {DONATION_SITES.length} community venues &amp; {hospitals.length} partner hospitals
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted text-pretty sm:text-base">
+                  Local donation sites and partner hospital facilities coordinated across Manolo Fortich.
+                </p>
+              </div>
+            </div>
+
+            {/* 3 Venue Bento Cards */}
+            <div className="mt-8 grid gap-4 md:grid-cols-3">
+              {DONATION_SITES.map((site) => (
+                <Card
+                  key={site.id}
+                  interactive
+                  className={`flex flex-col justify-between border-t-4 bg-surface ${SITE_TONE_BORDER[site.tone]}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-bold uppercase tracking-[0.14em] ${SITE_TONE_TEXT[site.tone]}`}>
+                        0{site.order} · Venue
+                      </span>
+                      <MapPin className={`h-4 w-4 shrink-0 ${SITE_TONE_TEXT[site.tone]}`} aria-hidden="true" />
+                    </div>
+                    <h3 className="mt-3 text-base font-bold tracking-tight text-foreground">
+                      {site.shortName}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted text-pretty">
+                      {site.name} — {site.address}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 border-t border-border pt-3">
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${site.lat},${site.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-secondary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+                    >
+                      <span>Get directions</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
                 </Card>
               ))}
             </div>
+
+            {/* Supported Hospitals + Static Coverage Diagram */}
+            <div className="mt-6 grid gap-6 lg:grid-cols-12">
+              <Card className="bg-surface lg:col-span-7">
+                <div className="flex items-center justify-between gap-2">
+                  <SectionLabel tone="secondary">Supported hospitals</SectionLabel>
+                  <Building2 className="h-4 w-4 text-secondary" aria-hidden="true" />
+                </div>
+                <h3 className="mt-2 text-lg font-bold tracking-tight text-foreground">
+                  Partner health facilities
+                </h3>
+                <ul className="mt-4 divide-y divide-border rounded-lg border border-border bg-background px-4">
+                  {hospitals.map((hospital, index) => (
+                    <li
+                      key={hospital}
+                      className="flex items-center justify-between gap-3 py-3 text-sm font-medium text-foreground"
+                    >
+                      <span>{hospital}</span>
+                      <span className="text-xs font-semibold tabular-nums text-muted">
+                        0{index + 1}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+
+              {/* Lightweight decorative Swiss network diagram (no Leaflet) */}
+              <Card className="flex flex-col justify-between bg-surface lg:col-span-5" aria-hidden="true">
+                <div>
+                  <SectionLabel>Local network</SectionLabel>
+                  <p className="mt-2 text-base font-bold tracking-tight text-foreground">
+                    Tankulan &amp; highway corridor
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
+                    Connecting {barangays.length} barangays to {DONATION_SITES.length} venues and {hospitals.length} local facilities.
+                  </p>
+                </div>
+                <div className="mt-4 rounded-lg border border-border bg-background p-4">
+                  <svg viewBox="0 0 320 112" fill="none" className="h-24 w-full">
+                    <line x1="36" y1="56" x2="160" y2="26" stroke="var(--border-strong)" strokeWidth="2" strokeDasharray="4 4" />
+                    <line x1="36" y1="56" x2="160" y2="86" stroke="var(--border-strong)" strokeWidth="2" strokeDasharray="4 4" />
+                    <line x1="160" y1="26" x2="284" y2="56" stroke="var(--secondary)" strokeWidth="2" />
+                    <line x1="160" y1="86" x2="284" y2="56" stroke="var(--primary)" strokeWidth="2" />
+                    <circle cx="36" cy="56" r="10" fill="var(--primary)" />
+                    <circle cx="160" cy="26" r="9" fill="var(--secondary)" />
+                    <circle cx="160" cy="86" r="9" fill="var(--accent)" />
+                    <circle cx="284" cy="56" r="10" fill="var(--success)" />
+                    <circle cx="284" cy="56" r="4" fill="var(--success-ink)" />
+                  </svg>
+                </div>
+              </Card>
+            </div>
           </div>
         </section>
 
-        {/* Eligibility + Where to Donate */}
-        <section className="border-t border-border py-12">
-          <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-8 lg:grid-cols-12">
-            <Card className="lg:col-span-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <SectionLabel>Who can donate</SectionLabel>
-                <Badge variant="pending">To be confirmed by the blood bank</Badge>
-              </div>
-              <h2 className="mt-2 text-xl font-bold tracking-tight text-foreground">
-                General donor eligibility guide
-              </h2>
-              <p className="mt-2 text-xs text-muted">
-                Placeholder guidance only — final medical screening and eligibility criteria are to be confirmed by the blood bank.
-              </p>
-              <ul className="mt-4 space-y-2.5 text-sm text-foreground">
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
-                  <span>Generally healthy adults meeting standard blood bank age and weight criteria (to be confirmed by the blood bank).</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
-                  <span>Well-rested, hydrated, and free from recent fever, infection, or disqualifying medical deferral (to be confirmed by the blood bank).</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
-                  <span>Valid government or local ID presented on-site at the collection venue (to be confirmed by the blood bank).</span>
-                </li>
-              </ul>
-            </Card>
-
-            <Card className="lg:col-span-6">
-              <div className="flex items-center justify-between gap-2">
-                <SectionLabel tone="secondary">Where to donate</SectionLabel>
-                <Building2 className="h-4 w-4 text-secondary" aria-hidden="true" />
-              </div>
-              <h2 className="mt-2 text-xl font-bold tracking-tight text-foreground">
-                Hospitals &amp; community venues
-              </h2>
-              <div className="mt-4 space-y-4 text-sm">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                    Supported hospitals
-                  </p>
-                  <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-background px-3">
-                    {hospitals.map((hospital) => (
-                      <li key={hospital} className="py-2 font-medium text-foreground">
-                        {hospital}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                    Community venues
-                  </p>
-                  <ul className="mt-2 space-y-1.5 text-muted">
-                    {DONATION_SITES.map((site) => (
-                      <li key={site.id} className="flex items-start gap-2">
-                        <MapPin
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            site.tone === 'primary'
-                              ? 'text-primary'
-                              : site.tone === 'secondary'
-                                ? 'text-secondary'
-                                : 'text-accent'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {site.name} — {site.address}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </section>
-
-        {/* Privacy + Short FAQ */}
-        <section className="border-t border-border bg-surface py-12">
-          <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-8 lg:grid-cols-12">
+        {/* Privacy & FAQ Accordion (White surface) */}
+        <section
+          id="faq"
+          className="scroll-mt-20 border-t border-border bg-surface py-16 sm:py-20"
+        >
+          <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:px-8 lg:grid-cols-12">
             <Card className="bg-background lg:col-span-5">
               <div className="flex items-center gap-2 text-primary">
                 <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -272,64 +352,135 @@ export default async function Home() {
               <h2 className="mt-2 text-xl font-bold tracking-tight text-foreground">
                 Protected under RA 10173
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-muted">
+              <p className="mt-3 text-sm leading-relaxed text-muted text-pretty">
                 Donor contact details and optional health disclosures are protected by row-level access controls, explicit versioned consent, SMS opt-out controls, and self-service data export or deletion requests.
               </p>
-              <div className="mt-5 flex flex-wrap gap-4">
+              <div className="mt-5 flex flex-wrap gap-4 border-t border-border pt-4">
                 <Link
                   href="/privacy"
-                  className="inline-flex min-h-[44px] items-center text-xs font-semibold text-secondary hover:underline sm:min-h-0"
+                  className="inline-flex min-h-[44px] items-center text-xs font-semibold text-secondary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
                 >
                   Read Privacy Notice
                 </Link>
                 <Link
                   href="/terms"
-                  className="inline-flex min-h-[44px] items-center text-xs font-semibold text-secondary hover:underline sm:min-h-0"
+                  className="inline-flex min-h-[44px] items-center text-xs font-semibold text-secondary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
                 >
                   Read Terms of Use
                 </Link>
               </div>
             </Card>
 
-            <div className="space-y-3 lg:col-span-7">
-              <div className="flex items-center gap-2">
-                <HelpCircle className="h-4 w-4 text-secondary" aria-hidden="true" />
-                <SectionLabel tone="secondary">FAQ</SectionLabel>
+            <div className="lg:col-span-7">
+              <SectionLabel tone="secondary">Frequently asked questions</SectionLabel>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+                Common questions
+              </h2>
+
+              <div className="mt-5 divide-y divide-border rounded-lg border border-border bg-background">
+                {FAQ_ITEMS.map((faq) => (
+                  <details key={faq.id} className="group px-5 py-1">
+                    <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-left text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary [&::-webkit-details-marker]:hidden">
+                      <span>{faq.q}</span>
+                      <ChevronDown
+                        className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <div className="pb-4 pr-8 text-sm leading-relaxed text-muted text-pretty">
+                      {faq.a}
+                    </div>
+                  </details>
+                ))}
               </div>
-              {faqs.map((faq) => (
-                <Card key={faq.q} padding="sm" className="bg-background">
-                  <h3 className="text-sm font-semibold text-foreground">{faq.q}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted">{faq.a}</p>
-                </Card>
-              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Closing CTA Band (#B22222) */}
+        <section className="border-t border-primary bg-primary py-14 text-white sm:py-16">
+          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:px-8 lg:flex-row lg:items-center">
+            <div className="max-w-xl">
+              <SectionLabel tone="white">Join the Manolo Fortich network</SectionLabel>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl [text-wrap:balance]">
+                Ready to register or update your donor schedule?
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-white text-pretty sm:text-base">
+                Create your donor account in minutes and complete RA 10173 privacy onboarding.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/signup"
+                className={buttonStyles({
+                  variant: 'outline',
+                  size: 'lg',
+                  className: 'border-surface bg-surface text-primary hover:bg-surface-muted hover:text-primary',
+                })}
+              >
+                Sign up as donor
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/login"
+                className={buttonStyles({
+                  variant: 'ghost',
+                  size: 'lg',
+                  className: 'border border-white/75 text-white hover:bg-white/15 focus-visible:outline-white',
+                })}
+              >
+                Log in
+              </Link>
             </div>
           </div>
         </section>
       </main>
 
-      {/* Footer (contact placeholder, /privacy, /terms; no public admin link) */}
-      <footer className="border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-6 sm:flex-row sm:items-center sm:px-8">
-          <div className="space-y-1">
-            <Logo variant="full" size="sm" />
-            <p className="text-xs text-muted">
-              Manolo Fortich, Bukidnon · Contact: [insert coordinator email / hotline]
-            </p>
+      {/* Footer (#111111 near-black, no /admin/login link) */}
+      <footer className="bg-foreground text-white pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+          <div className="flex flex-col items-start justify-between gap-8 border-b border-white/15 pb-8 md:flex-row md:items-center">
+            <div className="max-w-md space-y-2.5">
+              <Logo variant="white" size="sm" />
+              <p className="text-sm leading-relaxed text-white/90 text-pretty">
+                Community blood donor registration, card verification, and hospital request coordination across Manolo Fortich&apos;s {barangays.length} barangays.
+              </p>
+              <p className="text-xs text-white/85">
+                Contact: {CONTACT_PLACEHOLDER}
+              </p>
+            </div>
+
+            <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-white">
+              <Link
+                href="/privacy"
+                className="inline-flex min-h-[44px] items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Privacy
+              </Link>
+              <Link
+                href="/terms"
+                className="inline-flex min-h-[44px] items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Terms
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex min-h-[44px] items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/signup"
+                className="inline-flex min-h-[44px] items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Sign up
+              </Link>
+            </nav>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-secondary">
-            <Link href="/privacy" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
-              Privacy
-            </Link>
-            <Link href="/terms" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
-              Terms
-            </Link>
-            <Link href="/login" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
-              Log in
-            </Link>
-            <Link href="/signup" className="inline-flex min-h-[44px] items-center hover:underline sm:min-h-0">
-              Sign up
-            </Link>
-          </div>
+
+          <p className="pt-6 text-xs leading-relaxed text-white/85">
+            {EMERGENCY_NOTICE_TEXT}
+          </p>
         </div>
       </footer>
     </div>
