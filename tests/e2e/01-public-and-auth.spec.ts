@@ -23,7 +23,7 @@ test.describe('Phase 1: Public routes, redirects, and accessibility @a11y', () =
     await expect(page.getByText('MHO (Municipal Health Office)').first()).toBeVisible()
     await expect(page.getByText(/Barangay Tankulan Covered Court —/i)).toBeVisible()
     await expect(page.getByText('Northern Bukidnon State College (NBSC)')).toBeVisible()
-    await expect(page.getByText(/not an emergency service/i)).toBeVisible()
+    await expect(page.getByText(/not an emergency service/i).first()).toBeVisible()
 
     // Admin login must never be linked publicly on landing page
     await expect(page.locator('a[href*="/admin"]')).toHaveCount(0)
