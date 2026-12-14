@@ -10,6 +10,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
+import { formatBloodTypeLabel } from '@/lib/constants'
 import { formatManilaDate } from '@/lib/date'
 import { getDonorVerification } from '@/lib/donor-cards'
 import { fetchRecentSmsLogs } from '@/lib/sms'
@@ -80,7 +81,7 @@ export default async function AdminDonorDetailPage({
             <div>
               <dt className="text-xs text-muted">Blood type</dt>
               <dd className="mt-1 font-mono text-lg font-bold text-primary">
-                {donor.blood_type ?? 'Unknown'}
+                {formatBloodTypeLabel(donor.blood_type)}
               </dd>
             </div>
             <div>
