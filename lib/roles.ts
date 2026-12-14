@@ -2,6 +2,9 @@ import { CONSENT_POLICY_VERSION } from '@/lib/constants'
 
 export type UserRole = 'donor' | 'admin'
 
+export const UNDETERMINED_ROLE_ERROR =
+  'Your account role could not be determined. Contact the system owner.'
+
 export type ProfileRoleShape = {
   role?: string | null
 } | null | undefined
@@ -14,6 +17,16 @@ export type AuthenticatorAssuranceShape = {
   currentLevel?: string | null
   nextLevel?: string | null
 } | null | undefined
+
+/**
+ * Strict role resolver: returns null when profile is missing or role is not explicitly 'admin' or 'donor'.
+ */
+export function resolveStrictProfileRole(profile: ProfileRoleShape): UserRole | null {
+  if (!profile) return null
+  if (profile.role === 'admin') return 'admin'
+  if (profile.role === 'donor') return 'donor'
+  return null
+}
 
 export function resolveProfileRole(profile: ProfileRoleShape): UserRole {
   return profile?.role === 'admin' ? 'admin' : 'donor'

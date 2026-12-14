@@ -13,6 +13,7 @@ export type DonorVerificationStatus =
   | 'rejected'
   | 'expired'
   | 'expiring_soon'
+  | 'not_applicable'
 
 export type DonorCardSummary = {
   id: string
@@ -29,6 +30,7 @@ export type DonorCardSummary = {
 }
 
 export type DonorProfileVerificationInput = {
+  role?: string | null
   verification_status?: string | null
   verification_grace_until?: string | null
 } | null | undefined
@@ -118,6 +120,19 @@ export function getDonorVerification(
   card: DonorCardVerificationInput,
   now: Date = new Date(),
 ): DonorVerificationResult {
+  if (profile?.role === 'admin') {
+    return {
+      status: 'not_applicable',
+      isVerified: false,
+      hasActiveCard: false,
+      effectiveExpiryYmd: null,
+      daysRemaining: null,
+      isGraceActive: false,
+      graceUntilIso: null,
+      rejectionReason: null,
+    }
+  }
+
   const todayYmd = getManilaTodayYmd(now)
 
   if (card) {

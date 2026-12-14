@@ -161,7 +161,24 @@ export function DonorCardSection({
         </p>
       </div>
 
-      {error && <AlertBanner variant="error">{error}</AlertBanner>}
+      {error && (
+        <AlertBanner variant="error">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            {selectedFile && (
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                loading={submitting}
+                disabled={submitting}
+              >
+                Try again
+              </Button>
+            )}
+          </div>
+        </AlertBanner>
+      )}
       {successMsg && <AlertBanner variant="success">{successMsg}</AlertBanner>}
 
       <div className="flex flex-wrap items-center gap-2">

@@ -1,6 +1,12 @@
-import { BLOOD_TYPES, type BLOOD_TYPES as BloodTypeTuple } from '@/lib/constants'
+import {
+  BLOOD_TYPES,
+  isUnknownBloodType,
+  type BLOOD_TYPES as BloodTypeTuple,
+  type PROFILE_BLOOD_TYPES as ProfileBloodTypeTuple,
+} from '@/lib/constants'
 
 export type BloodTypeCode = (typeof BloodTypeTuple)[number]
+export type ProfileBloodTypeCode = (typeof ProfileBloodTypeTuple)[number]
 
 export type DonorSearchTarget = {
   full_name?: string | null
@@ -11,7 +17,7 @@ export type DonorSearchTarget = {
 
 export type DonorSearchPlan =
   | { kind: 'empty'; normalizedQuery: string }
-  | { kind: 'blood_type'; normalizedQuery: string; bloodType: BloodTypeCode }
+  | { kind: 'blood_type'; normalizedQuery: string; bloodType: ProfileBloodTypeCode }
   | {
       kind: 'text'
       normalizedQuery: string
@@ -26,11 +32,12 @@ const MAX_QUERY_LENGTH = 80
 const BLOOD_TYPE_SET = new Set<string>(BLOOD_TYPES)
 
 /**
- * Normalizes user input into a canonical ABO/Rh blood type (e.g. "o positive" -> "O+").
- * Returns null for ambiguous single letters (e.g. "A", "O") so single-letter name
- * searches remain possible unless accompanied by a sign/polarity word.
+ * Normalizes user input into a canonical ABO/Rh blood type (e.g. "o positive" -> "O+")
+ * or "Unknown" for explicit "n/a" / "unknown" queries.
+ * Returns null for ambiguous single letters (e.g. "A", "O") or two-letter initials
+ * (e.g. "na" which collides with initials N.A. and names/barangays) so name searches remain intact.
  */
-export function normalizeBloodTypeQuery(raw: string): BloodTypeCode | null {
+export function normalizeBloodTypeQuery(raw: string): ProfileBloodTypeCode | null {
   const cleaned = raw
     .trim()
     .toLowerCase()
@@ -39,6 +46,16 @@ export function normalizeBloodTypeQuery(raw: string): BloodTypeCode | null {
     .trim()
 
   if (!cleaned) return null
+
+  if (
+    cleaned === 'n/a' ||
+    cleaned === 'n / a' ||
+    cleaned === 'n.a.' ||
+    cleaned === 'n.a' ||
+    cleaned === 'unknown'
+  ) {
+    return 'Unknown'
+  }
 
   const compact = cleaned
     .replace(/\bpositive\b|\bpos\b/g, '+')
@@ -188,6 +205,9 @@ export function matchesDonorSearch(
   if (plan.kind === 'empty') return true
 
   if (plan.kind === 'blood_type') {
+    if (plan.bloodType === 'Unknown') {
+      return isUnknownBloodType(donor.blood_type)
+    }
     return (donor.blood_type ?? '').trim().toUpperCase() === plan.bloodType
   }
 

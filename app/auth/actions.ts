@@ -2,7 +2,12 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { requireAdmin, requireConsentedDonor, requireConsentedUser, requireUser } from '@/lib/auth'
+import {
+  getSessionContext,
+  requireAdmin,
+  requireConsentedDonor,
+  requireConsentedUser,
+} from '@/lib/auth'
 import {
   CONSENT_POLICY_VERSION,
   DONOR_CARD_BUCKET,
@@ -15,13 +20,8 @@ import {
   isVerifiedDonorCardRequired,
 } from '@/lib/donor-cards'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
-import {
-  isAdminMfaRequired,
-  isAdminProfile,
-  needsAdminMfaChallenge,
-  resolvePostLoginDestination,
-  resolveProfileRole,
-} from '@/lib/roles'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
+import { resolveAccountContext } from '@/lib/session'
 import {
   checkSmsProviderHealth,
   dispatchAdminDonorSms,
@@ -88,7 +88,12 @@ export async function signup(formData: FormData) {
   })
 
   if (error) {
-    console.error('[signup] Supabase auth.signUp failed:', error.message)
+    console.error('[signup] Supabase auth.signUp failed', {
+      step: 'signup_auth',
+      code: error.code ?? null,
+      status: error.status ?? null,
+      message: error.message,
+    })
     redirect(
       `/signup?error=${encodeURIComponent(
         'Could not create your account. Please verify your details or try logging in.',
@@ -98,6 +103,48 @@ export async function signup(formData: FormData) {
 
   if (!data.session) {
     redirect('/signup/check-email')
+  }
+
+  if (data.user) {
+    const { data: existingProfile, error: lookupError } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', data.user.id)
+      .maybeSingle()
+
+    if (lookupError) {
+      console.error('[signup] Profile lookup failed', {
+        step: 'signup_profile_lookup',
+        userId: data.user.id,
+        code: lookupError.code ?? null,
+        message: lookupError.message,
+        details: lookupError.details ?? null,
+        hint: lookupError.hint ?? null,
+      })
+    } else if (!existingProfile) {
+      const { error: insertProfileError } = await supabase.from('profiles').insert({
+        id: data.user.id,
+        email: data.user.email ?? email,
+        full_name,
+        contact_number,
+        barangay,
+        role: 'donor',
+        consent: false,
+        verification_status: 'unverified',
+        donor_status: 'active',
+      })
+
+      if (insertProfileError && insertProfileError.code !== '23505') {
+        console.error('[signup] Fallback donor profile insert failed', {
+          step: 'signup_profile_insert',
+          userId: data.user.id,
+          code: insertProfileError.code ?? null,
+          message: insertProfileError.message,
+          details: insertProfileError.details ?? null,
+          hint: insertProfileError.hint ?? null,
+        })
+      }
+    }
   }
 
   revalidatePath('/', 'layout')
@@ -128,45 +175,14 @@ export async function login(formData: FormData) {
 
   revalidatePath('/', 'layout')
 
-  const [{ data: profile }, { data: consentRecord }, { data: activeCard }] =
-    await Promise.all([
-      supabase
-        .from('profiles')
-        .select('role, verification_status, verification_grace_until')
-        .eq('id', data.user.id)
-        .maybeSingle(),
-      supabase
-        .from('consent_records')
-        .select('id')
-        .eq('user_id', data.user.id)
-        .eq('policy_version', CONSENT_POLICY_VERSION)
-        .maybeSingle(),
-      supabase
-        .from('donor_cards')
-        .select('status, expires_on, verified_until')
-        .eq('donor_id', data.user.id)
-        .is('superseded_at', null)
-        .maybeSingle(),
-    ])
+  const ctx = await resolveAccountContext(supabase, data.user, { checkMfa: true })
 
-  const role = resolveProfileRole(profile)
-  let needsMfa = false
-  if (role === 'admin' && isAdminMfaRequired()) {
-    const { data: aalData } =
-      await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-    needsMfa = needsAdminMfaChallenge(aalData, true)
+  if (ctx.role === null || !ctx.destination) {
+    await supabase.auth.signOut()
+    redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
   }
 
-  const verification = getDonorVerification(profile, activeCard ?? null)
-  redirect(
-    resolvePostLoginDestination({
-      role,
-      needsMfaChallenge: needsMfa,
-      hasConsent: Boolean(consentRecord),
-      hasActiveCard: verification.hasActiveCard,
-      isGraceActive: verification.isGraceActive,
-    }),
-  )
+  redirect(ctx.destination)
 }
 
 export async function adminLogin(formData: FormData) {
@@ -191,13 +207,9 @@ export async function adminLogin(formData: FormData) {
     redirect(`/admin/login?error=${encodeURIComponent('Invalid email or password.')}`)
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', data.user.id)
-    .maybeSingle()
+  const ctx = await resolveAccountContext(supabase, data.user, { checkMfa: true })
 
-  if (profileError || !isAdminProfile(profile)) {
+  if (ctx.role !== 'admin' || !ctx.destination) {
     await supabase.auth.signOut()
     redirect(
       `/admin/login?error=${encodeURIComponent('This account is not an admin account.')}`,
@@ -205,24 +217,35 @@ export async function adminLogin(formData: FormData) {
   }
 
   revalidatePath('/', 'layout')
-
-  if (isAdminMfaRequired()) {
-    const { data: aalData } =
-      await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-    if (needsAdminMfaChallenge(aalData, true)) {
-      redirect('/admin/mfa')
-    }
-  }
-
-  redirect('/admin')
+  redirect(ctx.destination)
 }
 
-export async function completeOnboarding(formData: FormData) {
-  const { supabase, user, profile } = await requireUser()
+export type OnboardingActionState = {
+  ok: boolean
+  step?: 'validation' | 'profile' | 'consent' | 'auth'
+  error?: string
+}
 
-  if (isAdminProfile(profile)) {
-    redirect('/admin')
+export async function completeOnboarding(
+  _prevState: OnboardingActionState,
+  formData: FormData,
+): Promise<OnboardingActionState> {
+  const ctx = await getSessionContext({ checkMfa: true })
+
+  if (ctx.role === 'admin') {
+    redirect(ctx.destination ?? '/admin')
   }
+
+  if (ctx.role !== 'donor' || !ctx.profile) {
+    console.error('[completeOnboarding] Account role could not be determined', {
+      step: 'auth',
+      userId: ctx.user.id,
+      reason: ctx.roleResolutionError,
+    })
+    redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
+  }
+
+  const { supabase, user, profile } = ctx
 
   const parsed = onboardingSchema.safeParse({
     full_name: formData.get('full_name'),
@@ -237,11 +260,11 @@ export async function completeOnboarding(formData: FormData) {
   })
 
   if (!parsed.success) {
-    redirect(
-      `/onboarding?error=${encodeURIComponent(
-        firstZodError(parsed.error.issues, 'Please review your onboarding details.'),
-      )}`,
-    )
+    return {
+      ok: false,
+      step: 'validation',
+      error: firstZodError(parsed.error.issues, 'Please review your onboarding details.'),
+    }
   }
 
   const {
@@ -255,6 +278,7 @@ export async function completeOnboarding(formData: FormData) {
     medical_condition_details,
   } = parsed.data
 
+  // Never touch role, consent, verification_status, or donor_status; restrict update strictly to donor-owned profile fields.
   const allowedProfileFields = {
     email: user.email ?? null,
     full_name,
@@ -268,27 +292,30 @@ export async function completeOnboarding(formData: FormData) {
       medical_condition_status === 'yes' ? medical_condition_details || null : null,
   }
 
-  const { error: profileError } = profile
-    ? await supabase
-        .from('profiles')
-        .update(allowedProfileFields)
-        .eq('id', user.id)
-    : await supabase.from('profiles').insert({
-        id: user.id,
-        ...allowedProfileFields,
-        role: 'donor',
-        verification_status: 'unverified',
-        donor_status: 'active',
-        consent: false,
-      })
+  const { data: updatedProfile, error: profileError } = await supabase
+    .from('profiles')
+    .update(allowedProfileFields)
+    .eq('id', user.id)
+    .eq('role', 'donor')
+    .select('id')
+    .maybeSingle()
 
-  if (profileError) {
-    console.error('[completeOnboarding] Profile save failed:', profileError.message)
-    redirect(
-      `/onboarding?error=${encodeURIComponent(
-        'Could not save your donor profile. Please try again.',
-      )}`,
-    )
+  if (profileError || !updatedProfile) {
+    console.error('[completeOnboarding] Profile save failed', {
+      step: 'profile',
+      userId: user.id,
+      code: profileError?.code ?? 'NO_ROW_UPDATED',
+      message:
+        profileError?.message ??
+        'No matching donor profile row found to update.',
+      details: profileError?.details ?? null,
+      hint: profileError?.hint ?? null,
+    })
+    return {
+      ok: false,
+      step: 'profile',
+      error: "We couldn't save your profile details. Please try again.",
+    }
   }
 
   const { error: consentError } = await supabase.from('consent_records').upsert(
@@ -300,12 +327,19 @@ export async function completeOnboarding(formData: FormData) {
   )
 
   if (consentError) {
-    console.error('[completeOnboarding] Consent save failed:', consentError.message)
-    redirect(
-      `/onboarding?error=${encodeURIComponent(
-        'Could not record your privacy consent. Please try again.',
-      )}`,
-    )
+    console.error('[completeOnboarding] Consent save failed', {
+      step: 'consent',
+      userId: user.id,
+      code: consentError.code ?? null,
+      message: consentError.message,
+      details: consentError.details ?? null,
+      hint: consentError.hint ?? null,
+    })
+    return {
+      ok: false,
+      step: 'consent',
+      error: "We couldn't record your consent. Please try again.",
+    }
   }
 
   const { data: activeCard } = await supabase

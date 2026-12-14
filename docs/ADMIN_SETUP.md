@@ -25,10 +25,16 @@ Run the SQL files in the **Supabase Dashboard → SQL Editor** in this exact ord
    - Adds composite B-tree and trigram-ready indexes on `profiles`, `blood_requests`, `donor_cards`, and audit tables for directory searches, reports, and pending queues.
 7. `supabase/migrations/0007_sms_provider_abstraction.sql`
    - Extends `public.sms_logs` additively with `provider`, `provider_message_id`, `delivery_status`, `error_category`, `attempt_count`, and `delivered_at` (still storing zero message bodies or full phone numbers).
-8. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
+8. `supabase/migrations/0008_onboarding_profile_reliability.sql`
+   - Idempotently ensures all `public.profiles` columns, safe defaults, canonical `CHECK` constraints, `authenticated` table grants, `handle_new_user()` trigger, and `sync_profile_consent_from_record()` trigger match `0001`–`0005` without weakening RLS.
+9. *(Optional Diagnostics & Repair — SQL Editor)*
+   - `supabase/diagnostics/01_live_schema_diagnostic.sql` — Read-only inspection of live columns, constraints, triggers, RLS policies, grants, storage bucket, and security functions.
+   - `supabase/diagnostics/02_backfill_missing_profiles.sql` — Read-only affected-account count + idempotent donor-only backfill (never alters existing roles or auto-creates admins).
+   - `supabase/diagnostics/03_admin_inspect_and_restore.sql` — Inspect and restore an admin account by user ID (`public.profiles.role` and `raw_user_meta_data`) with `RETURNING`.
+10. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
    - Runs inside a `BEGIN; ... ROLLBACK;` transaction to verify RLS isolation, privilege-escalation blocks (including `verification_grace_until`), storage folder policies, and abuse caps.
 
-> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0007`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
+> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0008`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
 
 ## 2. Promoting an Admin Account
 
@@ -38,7 +44,7 @@ Public signup (`/signup`) always creates `role = 'donor'`. There is **no** in-ap
 2. Open [supabase/admin_promote.sql](file:///C:/bloodlink/Bloodlink/supabase/admin_promote.sql).
 3. Replace `'admin@example.com'` with the administrator's exact email address.
 4. Run the script in the **Supabase SQL Editor**.
-5. The administrator can now sign in at `/admin/login` (not linked publicly).
+5. If the administrator was already logged in before promotion, have them log out and sign back in at `/admin/login` (or `/login`) so their session refreshes cleanly.
 
 ## 3. Enabling Admin TOTP MFA (Optional Opt-In)
 

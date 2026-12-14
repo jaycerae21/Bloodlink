@@ -12,6 +12,7 @@ import {
   SMS_MAX_MESSAGE_LENGTH,
   SMS_MAX_RECIPIENTS_PER_SEND,
   SMS_OPT_OUT_FOOTER,
+  formatBloodTypeLabel,
 } from '@/lib/constants'
 import { calculateSmsSegments } from '@/lib/sms/segments'
 
@@ -103,7 +104,7 @@ export default function SmsComposer({
                     </span>
                     {donor.blood_type && (
                       <span className="font-mono text-xs font-semibold text-primary">
-                        {donor.blood_type}
+                        {formatBloodTypeLabel(donor.blood_type)}
                       </span>
                     )}
                   </span>

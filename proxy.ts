@@ -1,8 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { CONSENT_POLICY_VERSION } from '@/lib/constants'
-import { getDonorVerification } from '@/lib/donor-cards'
-import { resolvePostLoginDestination, resolveProfileRole } from '@/lib/roles'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
+import { resolveAccountContext } from '@/lib/session'
 
 function redirectWithCookies(url: URL, sourceResponse: NextResponse) {
   const redirectResponse = NextResponse.redirect(url)
@@ -67,37 +66,27 @@ export async function proxy(request: NextRequest) {
     return response
   }
 
-  if (isAuthEntryRoute || isAdminLogin) {
-    const [{ data: profile }, { data: consentRecord }, { data: activeCard }] =
-      await Promise.all([
-        supabase
-          .from('profiles')
-          .select('role, verification_status, verification_grace_until')
-          .eq('id', user.id)
-          .maybeSingle(),
-        supabase
-          .from('consent_records')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('policy_version', CONSENT_POLICY_VERSION)
-          .maybeSingle(),
-        supabase
-          .from('donor_cards')
-          .select('status, expires_on, verified_until')
-          .eq('donor_id', user.id)
-          .is('superseded_at', null)
-          .maybeSingle(),
-      ])
+  if (isAuthEntryRoute || isAdminLogin || isDonorProtectedRoute) {
+    const ctx = await resolveAccountContext(supabase, user, { checkMfa: true })
 
-    const role = resolveProfileRole(profile)
-    const verification = getDonorVerification(profile, activeCard ?? null)
-    const destination = resolvePostLoginDestination({
-      role,
-      hasConsent: Boolean(consentRecord),
-      hasActiveCard: verification.hasActiveCard,
-      isGraceActive: verification.isGraceActive,
-    })
-    return redirectWithCookies(new URL(destination, request.url), response)
+    // Coarse donor-route guard: admins never land on /onboarding or /dashboard.
+    if (isDonorProtectedRoute) {
+      if (ctx.role === 'admin' && ctx.destination) {
+        return redirectWithCookies(new URL(ctx.destination, request.url), response)
+      }
+      if (ctx.role === null) {
+        const errUrl = new URL('/login', request.url)
+        errUrl.searchParams.set('error', UNDETERMINED_ROLE_ERROR)
+        return redirectWithCookies(errUrl, response)
+      }
+      return response
+    }
+
+    // Auth entry routes (/login, /signup, /admin/login): forward resolved users home;
+    // if role cannot be determined, keep /login accessible without redirecting to /onboarding.
+    if (ctx.destination) {
+      return redirectWithCookies(new URL(ctx.destination, request.url), response)
+    }
   }
 
   return response

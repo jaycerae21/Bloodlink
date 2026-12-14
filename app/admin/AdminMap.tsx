@@ -15,6 +15,7 @@ import { Select } from '@/components/ui/Select'
 import { SkeletonMap } from '@/components/ui/Skeleton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { cn } from '@/lib/cn'
+import { formatBloodTypeLabel } from '@/lib/constants'
 
 const AdminLeafletMap = dynamic(
   () => import('@/app/admin/AdminLeafletMap'),
@@ -86,7 +87,7 @@ export default function AdminMap({
       )
       const btCounts = new Map<string, number>()
       for (const donor of matched) {
-        const bt = donor.blood_type?.trim() || 'Unknown'
+        const bt = formatBloodTypeLabel(donor.blood_type)
         btCounts.set(bt, (btCounts.get(bt) ?? 0) + 1)
       }
       const bloodTypes = Array.from(btCounts.entries()).map(([bloodType, count]) => ({
@@ -111,9 +112,15 @@ export default function AdminMap({
     if (!q) return selectedArea.donors
     return selectedArea.donors.filter((donor) => {
       const name = (donor.full_name ?? '').toLowerCase()
-      const bloodType = (donor.blood_type ?? '').toLowerCase()
+      const bloodType = formatBloodTypeLabel(donor.blood_type).toLowerCase()
+      const rawBloodType = (donor.blood_type ?? '').toLowerCase()
       const avail = (donor.availability ?? '').toLowerCase()
-      return name.includes(q) || bloodType.includes(q) || avail.includes(q)
+      return (
+        name.includes(q) ||
+        bloodType.includes(q) ||
+        rawBloodType.includes(q) ||
+        avail.includes(q)
+      )
     })
   }, [selectedArea.donors, panelQuery])
 
@@ -126,6 +133,7 @@ export default function AdminMap({
         area.donors.some(
           (d) =>
             (d.full_name ?? '').toLowerCase().includes(q) ||
+            formatBloodTypeLabel(d.blood_type).toLowerCase().includes(q) ||
             (d.blood_type ?? '').toLowerCase().includes(q),
         ),
     )
@@ -271,7 +279,7 @@ export default function AdminMap({
                         {donor.full_name ?? 'Donor'}
                       </p>
                       <Badge variant="rejected" className="shrink-0">
-                        {donor.blood_type ?? 'Unknown'}
+                        {formatBloodTypeLabel(donor.blood_type)}
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-muted">

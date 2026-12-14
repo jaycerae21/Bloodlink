@@ -1,54 +1,35 @@
-import { CheckCircle2, CreditCard, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, CreditCard, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { completeOnboarding } from '@/app/auth/actions'
-import { barangays } from '@/app/barangays'
+import { logout } from '@/app/auth/actions'
 import { DonorCardSection } from '@/app/dashboard/DonorCardSection'
+import { OnboardingStep1Form } from '@/app/onboarding/OnboardingStep1Form'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
+import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
-import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
-import { Select } from '@/components/ui/Select'
-import { SubmitButton } from '@/components/ui/Button'
-import { Textarea } from '@/components/ui/Textarea'
-import { requireUser } from '@/lib/auth'
-import { BLOOD_TYPES, CONSENT_POLICY_VERSION } from '@/lib/constants'
-import { getDonorVerification } from '@/lib/donor-cards'
-import { isAdminProfile } from '@/lib/roles'
+import { getSessionContext } from '@/lib/auth'
+import { isUnknownBloodType } from '@/lib/constants'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
 export default async function OnboardingPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; step?: string; card?: string }>
 }) {
-  const { supabase, user, profile } = await requireUser()
+  const ctx = await getSessionContext({ checkMfa: true })
 
-  if (isAdminProfile(profile)) {
-    redirect('/admin')
+  if (ctx.role === 'admin') {
+    redirect(ctx.destination ?? '/admin')
   }
 
-  const [{ data: consentRecord }, { data: activeCard }] = await Promise.all([
-    supabase
-      .from('consent_records')
-      .select('id, policy_version')
-      .eq('user_id', user.id)
-      .eq('policy_version', CONSENT_POLICY_VERSION)
-      .maybeSingle(),
-    supabase
-      .from('donor_cards')
-      .select(
-        'id, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
-      )
-      .eq('donor_id', user.id)
-      .is('superseded_at', null)
-      .maybeSingle(),
-  ])
+  if (ctx.role !== 'donor' || !ctx.profile || !ctx.verification) {
+    redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
+  }
 
-  const hasConsent = Boolean(consentRecord && profile)
-  const verification = getDonorVerification(profile, activeCard ?? null)
+  const { user, profile, hasConsent, verification } = ctx
 
   if (hasConsent && (verification.hasActiveCard || verification.isGraceActive)) {
     redirect('/dashboard')
@@ -66,6 +47,13 @@ export default async function OnboardingPage({
     ''
   const defaultBarangay =
     profile?.barangay ?? (user.user_metadata?.barangay as string | undefined) ?? ''
+  const defaultBloodType = isUnknownBloodType(profile?.blood_type)
+    ? 'Unknown'
+    : profile.blood_type!.trim()
+  const defaultAvailability =
+    profile?.availability && profile.availability !== 'Not set'
+      ? profile.availability
+      : 'Weekends'
 
   return (
     <main className="min-h-[100dvh] bg-background px-2 py-4 text-foreground sm:px-6 sm:py-10 lg:py-12">
@@ -78,9 +66,22 @@ export default async function OnboardingPage({
             >
               <Logo variant="full" size="md" priority />
             </Link>
-            <Badge variant={activeStep === 2 ? 'pending' : 'neutral'}>
-              Step {activeStep} of 2
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={activeStep === 2 ? 'pending' : 'neutral'}>
+                Step {activeStep} of 2
+              </Badge>
+              <form action={logout}>
+                <SubmitButton
+                  variant="ghost"
+                  size="sm"
+                  pendingText="Logging out..."
+                  className="min-h-[44px] text-muted hover:text-primary"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>Log out</span>
+                </SubmitButton>
+              </form>
+            </div>
           </div>
 
           {/* 2-Step Onboarding Progress Indicator */}
@@ -135,146 +136,15 @@ export default async function OnboardingPage({
                 </p>
               </div>
 
-              <form action={completeOnboarding} className="mt-6 space-y-6">
-                <div className="grid gap-5 md:grid-cols-2">
-                  <Input
-                    name="full_name"
-                    label="Full name"
-                    defaultValue={defaultFullName}
-                    autoComplete="name"
-                    placeholder="Juan Dela Cruz"
-                    required
-                  />
-                  <Input
-                    name="contact_number"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    label="Contact number"
-                    defaultValue={defaultContact}
-                    placeholder="09XXXXXXXXX"
-                    required
-                  />
-                  <Select
-                    name="barangay"
-                    label="Barangay"
-                    defaultValue={defaultBarangay}
-                    required
-                  >
-                    <option value="" disabled>
-                      Select your barangay
-                    </option>
-                    {barangays.map((barangay) => (
-                      <option key={barangay} value={barangay}>
-                        {barangay}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    name="blood_type"
-                    label="Blood type (if known)"
-                    defaultValue={profile?.blood_type ?? 'Unknown'}
-                    hint="If you are unsure, choose “I don't know / not sure.” Blood type should be confirmed by medical staff."
-                  >
-                    <option value="Unknown">I don&apos;t know / not sure</option>
-                    {BLOOD_TYPES.map((type) => (
-                      <option key={type}>{type}</option>
-                    ))}
-                  </Select>
-                </div>
-
-                <Select
-                  name="availability"
-                  label="Availability"
-                  defaultValue={
-                    profile?.availability && profile.availability !== 'Not set'
-                      ? profile.availability
-                      : 'Weekends'
-                  }
-                >
-                  <option>Weekends</option>
-                  <option>Weekdays</option>
-                  <option>Any time</option>
-                  <option>Only emergencies</option>
-                </Select>
-
-                <section className="rounded-lg border border-border bg-background p-5">
-                  <SectionLabel tone="secondary">Health background</SectionLabel>
-                  <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-foreground">
-                    Donation history and health
-                  </h2>
-                  <div className="mt-4 space-y-4">
-                    <Input
-                      name="previous_donation_count"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={1}
-                      defaultValue={String(profile?.previous_donation_count ?? 0)}
-                      label="How many times have you donated blood?"
-                      required
-                    />
-                    <Select
-                      name="medical_condition_status"
-                      label="Do you have a medical condition you would like to disclose for donor coordination?"
-                      defaultValue=""
-                      required
-                    >
-                      <option value="" disabled>
-                        Select an answer
-                      </option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </Select>
-                    <Textarea
-                      name="medical_condition_details"
-                      label="If yes, share a brief note (optional)"
-                      maxLength={1000}
-                      rows={3}
-                      hint="Share only information relevant to donation coordination. This is not a medical assessment."
-                    />
-                  </div>
-                </section>
-
-                <div className="rounded-lg border border-primary/25 bg-primary/[0.04] p-5">
-                  <div className="flex items-center gap-2 text-primary">
-                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-                    <h2 className="text-base font-bold tracking-tight">
-                      RA 10173 - Data Privacy Act of 2012
-                    </h2>
-                  </div>
-                  <p className="mt-3 text-sm leading-relaxed text-foreground/85">
-                    We collect your name, contact details, barangay, blood type if known, availability, donation history, and any health information you choose to disclose to coordinate blood donation and emergency response. Health information is sensitive personal information and will be used only for donor coordination. You may choose not to disclose a medical condition.
-                  </p>
-                  <label className="mt-4 flex min-h-[44px] cursor-pointer items-start gap-3 text-sm font-medium text-foreground">
-                    <input
-                      name="consent"
-                      type="checkbox"
-                      required
-                      className="mt-1 h-4 w-4 shrink-0 rounded border-border-strong accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-                    />
-                    <span>
-                      I have read this notice and consent to the collection and use of my information under RA 10173.
-                    </span>
-                  </label>
-                </div>
-
-                {params.error && (
-                  <AlertBanner variant="error">{params.error}</AlertBanner>
-                )}
-
-                <div>
-                  <SubmitButton
-                    className="w-full"
-                    size="lg"
-                    pendingText="Saving profile..."
-                  >
-                    Continue to donor card verification
-                  </SubmitButton>
-                  <FormPendingBanner message="Saving your donor profile..." />
-                </div>
-              </form>
+              <OnboardingStep1Form
+                defaultFullName={defaultFullName}
+                defaultContact={defaultContact}
+                defaultBarangay={defaultBarangay}
+                defaultBloodType={defaultBloodType}
+                defaultAvailability={defaultAvailability}
+                defaultPreviousDonationCount={profile?.previous_donation_count ?? 0}
+                initialError={params.error}
+              />
             </>
           ) : (
             <div className="mt-6 space-y-6">

@@ -1,6 +1,7 @@
 import { Shield } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { adminLogin } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
@@ -10,13 +11,22 @@ import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
 import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { getOptionalSessionContext } from '@/lib/auth'
+import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
 export default async function AdminLoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>
 }) {
+  const ctx = await getOptionalSessionContext({ checkMfa: true })
+  if (ctx?.destination) {
+    redirect(ctx.destination)
+  }
+
   const params = await searchParams
+  const resolvedError =
+    params.error ?? (ctx && ctx.role === null ? UNDETERMINED_ROLE_ERROR : undefined)
 
   return (
     <main className="min-h-[100dvh] bg-background text-foreground">
@@ -112,8 +122,8 @@ export default async function AdminLoginPage({
                   required
                 />
 
-                {params.error && (
-                  <AlertBanner variant="error">{params.error}</AlertBanner>
+                {resolvedError && (
+                  <AlertBanner variant="error">{resolvedError}</AlertBanner>
                 )}
 
                 <div className="pt-1">
