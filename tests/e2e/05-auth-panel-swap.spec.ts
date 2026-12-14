@@ -13,12 +13,12 @@ test.beforeEach(async () => {
 })
 
 test.describe('AuthShell red panel swap transition verification', () => {
-  test('toggles both directions keeping form left and panel right across desktop, tablet, and phone, handles rapid clicks, keyboard, back/forward, and CLS', async ({
+  test('toggles both directions with opposing halves across desktop, tablet, and phone, handles rapid clicks, keyboard, back/forward, and CLS', async ({
     page,
   }) => {
     const errors = attachConsoleErrorGuard(page)
 
-    // 1. Desktop (1280x800): Form always LEFT, Brand Panel always RIGHT
+    // 1. Desktop (1280x800): Login mode shows brand panel LEFT and login form RIGHT
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto('/login')
     await page.waitForTimeout(450)
@@ -36,16 +36,11 @@ test.describe('AuthShell red panel swap transition verification', () => {
       po.observe({ type: 'layout-shift', buffered: false })
     })
 
-    const sectionStart = await page.locator('main section').boundingBox()
-    const asideStart = await page.locator('[data-auth-brand-aside="true"]').boundingBox()
-    expect(sectionStart!.x).toBeLessThan(asideStart!.x)
-
-    // Logo baselines align across left form column and right brand panel
-    const leftLogoBox = await page.locator('main section a[href="/"] img').first().boundingBox()
-    const rightLogoBox = await page
-      .locator('[data-auth-panel-layer="login"] a[href="/"] img')
-      .boundingBox()
-    expect(Math.abs(leftLogoBox!.y - rightLogoBox!.y)).toBeLessThanOrEqual(3)
+    const loginBrandStart = await page.locator('[data-auth-brand-panel="login"]').boundingBox()
+    const loginFormStart = await page.locator('[data-auth-half="right"] section').boundingBox()
+    expect(loginBrandStart).not.toBeNull()
+    expect(loginFormStart).not.toBeNull()
+    expect(loginBrandStart!.x).toBeLessThan(loginFormStart!.x)
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-desktop-start-login.png') })
 
@@ -53,17 +48,17 @@ test.describe('AuthShell red panel swap transition verification', () => {
     await page.getByRole('tab', { name: /Sign up as donor/i }).click()
     await expect(page.locator('main[data-auth-swap-phase="swapping"]')).toBeVisible()
 
-    // Verify z-index stays beneath CenteredScreenLoader (25)
-    const asideZ = await page
-      .locator('aside.auth-brand-aside')
+    // Verify overlay z-index stays beneath CenteredScreenLoader (25)
+    const layerZ = await page
+      .locator('[data-auth-panel-layer="login"]')
       .evaluate((el) => Number(getComputedStyle(el).zIndex))
-    expect(asideZ).toBeLessThan(25)
+    expect(layerZ).toBeLessThan(25)
 
     // Midpoint capture (~380ms)
     await page.waitForTimeout(360)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-desktop-midpoint-forward.png') })
 
-    // Wait for completion -> Form STILL on LEFT, Brand STILL on RIGHT
+    // Wait for completion -> Signup form on LEFT, Signup brand panel on RIGHT
     await expect(page.locator('main[data-auth-swap-phase="idle"]')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Create donor account' })).toBeVisible()
     await expect(page.locator('[data-auth-panel-layer="signup"]')).toHaveAttribute(
@@ -72,9 +67,11 @@ test.describe('AuthShell red panel swap transition verification', () => {
     )
     expect(new URL(page.url()).pathname).toBe('/signup')
 
-    const sectionAfter = await page.locator('main section').boundingBox()
-    const asideAfter = await page.locator('[data-auth-brand-aside="true"]').boundingBox()
-    expect(sectionAfter!.x).toBeLessThan(asideAfter!.x)
+    const signupFormAfter = await page.locator('[data-auth-half="left"] section').boundingBox()
+    const signupBrandAfter = await page.locator('[data-auth-brand-panel="signup"]').boundingBox()
+    expect(signupFormAfter).not.toBeNull()
+    expect(signupBrandAfter).not.toBeNull()
+    expect(signupFormAfter!.x).toBeLessThan(signupBrandAfter!.x)
     await expectNoHorizontalOverflow(page, 'auth desktop signup')
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-desktop-end-signup.png') })
 
@@ -94,11 +91,11 @@ test.describe('AuthShell red panel swap transition verification', () => {
     )
     expect(clsScore).toBeLessThan(0.01)
 
-    // 2. Tablet (768x1024): split layout with compact artwork band, form left, panel right
+    // 2. Tablet (768x1024): split layout with brand left and login form right
     await page.setViewportSize({ width: 768, height: 1024 })
-    const tabSection = await page.locator('main section').boundingBox()
-    const tabAside = await page.locator('[data-auth-brand-aside="true"]').boundingBox()
-    expect(tabSection!.x).toBeLessThan(tabAside!.x)
+    const tabBrand = await page.locator('[data-auth-brand-panel="login"]').boundingBox()
+    const tabForm = await page.locator('[data-auth-half="right"] section').boundingBox()
+    expect(tabBrand!.x).toBeLessThan(tabForm!.x)
 
     await page.getByRole('tab', { name: /Sign up as donor/i }).click()
     await page.waitForTimeout(360)
@@ -110,7 +107,7 @@ test.describe('AuthShell red panel swap transition verification', () => {
 
     // 3. Phone (375x812): brand panel hidden, ~300ms vertical form swap + rapid clicks + landscape
     await page.setViewportSize({ width: 375, height: 812 })
-    await expect(page.locator('[data-auth-brand-aside="true"]')).toBeHidden()
+    await expect(page.locator('[data-auth-panel-layer="signup"]')).toBeHidden()
     await page.getByRole('tab', { name: /Log in/i }).click()
     await page.waitForTimeout(140)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-phone-midpoint.png') })
@@ -130,7 +127,7 @@ test.describe('AuthShell red panel swap transition verification', () => {
 
     // Landscape phone (667x375): brand panel hidden, no overflow, submit button reachable
     await page.setViewportSize({ width: 667, height: 375 })
-    await expect(page.locator('[data-auth-brand-aside="true"]')).toBeHidden()
+    await expect(page.locator('[data-auth-panel-layer="signup"]')).toBeHidden()
     await expectNoHorizontalOverflow(page, 'auth landscape 667x375')
     const signupBtn = page.getByRole('button', { name: 'Sign up as a donor' })
     await signupBtn.scrollIntoViewIfNeeded()
@@ -156,11 +153,11 @@ test.describe('AuthShell red panel swap transition verification', () => {
     await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible()
     expect(new URL(page.url()).pathname).toBe('/login')
 
-    // Form footer switch button via Tab/Enter
-    const formFooterSwitch = page.getByRole('button', {
-      name: /Don’t have an account\? Sign up/i,
+    // Desktop brand panel switch button via focus + Enter
+    const brandPanelSwitch = page.getByRole('button', {
+      name: /New here\? Sign up/i,
     })
-    await formFooterSwitch.focus()
+    await brandPanelSwitch.focus()
     await page.keyboard.press('Enter')
     await expect(page.locator('main[data-auth-swap-phase="idle"]')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Create donor account' })).toBeVisible()
