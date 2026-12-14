@@ -57,7 +57,7 @@ To design and implement a secure, mobile-responsive blood donor verification and
 ### 3.1 Donor Features
 - **Split-Screen Authentication (`/login`, `/signup`)**: Responsive split-screen auth UI (`AuthShell`) with email/password validation (`zod`), password visibility toggle, and server-side role-based post-login routing.
 - **Two-Step Onboarding (`/onboarding`)**:
-  - **Step 1 of 2 (Profile, Health & RA 10173 Consent):** Collects full name, PH mobile number (`09XXXXXXXXX`), barangay, self-reported blood type, availability, previous donation count, medical condition disclosure (`yes` / `no` / `prefer_not_to_say` + optional note), and mandatory policy versioned consent (`CONSENT_POLICY_VERSION = '2026-01'`).
+  - **Step 1 of 2 (Profile, Health & RA 10173 Consent):** Collects full name, PH mobile number (`09XXXXXXXXX`), barangay, self-reported blood type (with `N/A` option stored as `'Unknown'` when unknown), availability, previous donation count, medical condition disclosure (`yes` / `no` / `prefer_not_to_say` + optional note), and mandatory policy versioned consent (`CONSENT_POLICY_VERSION = '2026-01'`), preserving typed values on step-specific save failures and offering a visible `Log out` action across both steps.
   - **Step 2 of 2 (Verify Donor Card):** Drag-and-drop / mobile camera image capture, client-side resize/compression (`<= 1600px`), optional card number, issue date, and expiry date, returning users with incomplete Step 2 straight back to Step 2 on next login without redoing Step 1.
 - **Verification-Aware Donor Dashboard (`/dashboard`)**:
   - **Overview (`?tab=overview`):** Status cards, donor verification banners (`pending`, `rejected` with reason, `expired`, `expiring_soon` within 30 days, and existing-donor grace period deadline reminders), open request count, and local venue preview.
@@ -71,7 +71,7 @@ To design and implement a secure, mobile-responsive blood donor verification and
 - **Operations Overview (`/admin`):** Live bento metrics for total requests, pending requests, urgent pending requests, verified donors (with awaiting-review subtitle), active verified donors, blood-type queue snapshot, and coverage/SMS shortcuts.
 - **Signed-Up Donors & Card Verification Queue (`/admin/donors`, `/admin/donors/[id]`):**
   - Sidebar badge displaying live pending card review count.
-  - Debounced server-side search (`SearchInput`) supporting partial names, initials (`JD`, `J.D.`), normalized blood types (`O+`, `o positive`, `a neg`), barangays, and contact numbers with wildcard escaping.
+  - Debounced server-side search (`SearchInput`) supporting partial names, initials (`JD`, `J.D.`), normalized blood types (`O+`, `o positive`, `a neg`, `n/a`), barangays, and contact numbers with wildcard escaping.
   - Combinable filter pills for unified verification status (`All`, `Pending queue`, `Approved`, `Expiring in 30d`, `Expired`, `Rejected`, `Unverified / No card`) and donor status (`active`, `inactive`, `unavailable`, `deferred`).
   - Pending queue sorted oldest-first with a **Review pending** quick action and in-drawer **Next pending / Approve & next / Reject & next** navigation.
   - Single-donor detail view (`/admin/donors/[id]`) isolating `medical_condition_details` from directory list queries, alongside recent SMS audit history.
@@ -186,7 +186,8 @@ Bloodlink/
 │   └── ...                              # Auth, roles, donor-cards, reports, donor-search, date, phone, status, legacy twilio wrapper, validation, constants
 ├── utils/supabase/                      # SSR & browser Supabase client factories
 ├── supabase/
-│   ├── migrations/0001..0007_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS, indexes, storage & SMS provider tracking
+│   ├── migrations/0001..0008_*.sql      # Idempotent PostgreSQL schema, triggers, RPCs, RLS, indexes, storage, SMS & onboarding hardening
+│   ├── diagnostics/                     # Read-only schema diagnostic, donor backfill, and admin inspect/restore SQL scripts
 │   ├── admin_promote.sql                # Owner-run SQL script to promote an admin account
 │   └── tests/                           # Transactional SQL RLS & storage verification scripts
 ├── docs/                                # ADMIN_SETUP.md and SECURITY.md manual checklists
@@ -414,7 +415,9 @@ Execute these scripts sequentially in **Supabase Dashboard -> SQL Editor** (do *
 5. `supabase/migrations/0005_donor_verification_workflow.sql` — Adds `verification_grace_until` (default `30 days` for already-approved cardless donors), `'unverified'` state, `donor_cards.verified_until`, automatic profile status sync triggers, and transactional `public.review_donor_card()` RPC.
 6. `supabase/migrations/0006_query_indexes.sql` — Adds query performance indexes for directory search, request filtering, active card lookup, and audit logs.
 7. `supabase/migrations/0007_sms_provider_abstraction.sql` — Additively extends `sms_logs` with `provider`, `provider_message_id`, `delivery_status`, `error_category`, `attempt_count`, and `delivered_at` *(rollback: drop the index, policy, and 6 added columns cleanly without affecting existing `sms_logs` rows)*.
-8. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
+8. `supabase/migrations/0008_onboarding_profile_reliability.sql` — Idempotently repairs/hardens `public.profiles` columns, defaults, grants, and onboarding/consent triggers without weakening RLS.
+9. *(Optional Diagnostics & Repair)* `supabase/diagnostics/01_live_schema_diagnostic.sql`, `02_backfill_missing_profiles.sql`, and `03_admin_inspect_and_restore.sql`.
+10. *(Optional Staging Verification)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql` (wrapped in `BEGIN; ... ROLLBACK;`).
 
 ### Storage Bucket Setup
 Migration `0004_donor_cards.sql` creates `storage.buckets` (`id = 'donor-cards'`, `public = false`, `file_size_limit = 5242880`). If your Supabase permissions restrict SQL inserts into `storage.buckets`, create a private bucket named **`donor-cards`** manually via **Supabase Dashboard -> Storage -> New Bucket** (leave **Public bucket** toggled OFF, 5 MB limit) and re-run `0004` policies.
