@@ -1,15 +1,45 @@
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
+const displayFont = localFont({
+  src: './fonts/outfit-variable.woff2',
+  weight: '100 900',
+  style: 'normal',
+  variable: '--font-display-face',
+  display: 'swap',
+  preload: true,
+  fallback: ['Helvetica Neue', 'Arial', 'system-ui', 'sans-serif'],
+  adjustFontFallback: 'Arial',
 })
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
+const sansFont = localFont({
+  src: './fonts/inter-variable.woff2',
+  weight: '100 900',
+  style: 'normal',
+  variable: '--font-sans-face',
+  display: 'swap',
+  preload: true,
+  fallback: ['Helvetica Neue', 'Arial', 'system-ui', 'sans-serif'],
+  adjustFontFallback: 'Arial',
+})
+
+const monoFont = localFont({
+  src: './fonts/jetbrains-mono-variable.woff2',
+  weight: '100 800',
+  style: 'normal',
+  variable: '--font-mono-face',
+  display: 'swap',
+  preload: false,
+  fallback: [
+    'ui-monospace',
+    'SFMono-Regular',
+    'Menlo',
+    'Monaco',
+    'Consolas',
+    'monospace',
+  ],
+  adjustFontFallback: false,
 })
 
 const siteUrl =
@@ -43,9 +73,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${displayFont.variable} ${sansFont.variable} ${monoFont.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-background text-foreground selection:bg-primary/15 selection:text-primary">
+      <body className="flex min-h-full flex-col bg-background font-sans text-foreground selection:bg-primary/15 selection:text-primary">
         {children}
       </body>
     </html>
