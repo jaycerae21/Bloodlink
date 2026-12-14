@@ -60,10 +60,10 @@ export async function requireUser() {
  * without yet requiring Step 2 (donor card upload). Used by Onboarding Step 2 & card upload.
  */
 export async function requireConsentedUser() {
-  const ctx = await getSessionContext({ checkMfa: false })
+  const ctx = await getSessionContext({ checkMfa: true })
 
   if (ctx.role === 'admin') {
-    redirect('/admin')
+    redirect(ctx.destination ?? '/admin')
   }
 
   if (ctx.role === null || !ctx.profile) {

@@ -1,4 +1,8 @@
-import { BLOOD_TYPES } from '@/lib/constants'
+import {
+  BLOOD_TYPES,
+  UNKNOWN_BLOOD_TYPE_LABEL,
+  formatBloodTypeLabel,
+} from '@/lib/constants'
 
 export type DatePreset = '7d' | '30d' | '90d' | 'year' | 'custom'
 
@@ -304,7 +308,7 @@ export function buildReportAnalytics(
     }))
 
   const donorBloodMap = new Map<string, number>()
-  for (const type of [...BLOOD_TYPES, 'Unknown']) {
+  for (const type of [...BLOOD_TYPES, UNKNOWN_BLOOD_TYPE_LABEL]) {
     donorBloodMap.set(type, 0)
   }
   const donorVerificationMap = new Map<string, number>([
@@ -317,7 +321,7 @@ export function buildReportAnalytics(
   ])
 
   for (const donor of donors) {
-    const bt = donor.blood_type?.trim() || 'Unknown'
+    const bt = formatBloodTypeLabel(donor.blood_type)
     donorBloodMap.set(bt, (donorBloodMap.get(bt) ?? 0) + 1)
 
     const vs = donor.verification_status?.trim() || 'unverified'
@@ -325,7 +329,7 @@ export function buildReportAnalytics(
   }
 
   const donorsByBloodType = Array.from(donorBloodMap.entries())
-    .filter(([bloodType, count]) => bloodType !== 'Unknown' || count > 0)
+    .filter(([bloodType, count]) => bloodType !== UNKNOWN_BLOOD_TYPE_LABEL || count > 0)
     .map(([bloodType, count]) => ({ bloodType, count }))
 
   const donorsByVerification = [
@@ -432,7 +436,7 @@ export function buildReportsCsv(rows: ReportRequestRow[]): string {
         row.patient_name,
         row.barangay,
         row.requester_name,
-        row.blood_type,
+        formatBloodTypeLabel(row.blood_type),
         row.units_needed,
         row.urgency,
         row.hospital,

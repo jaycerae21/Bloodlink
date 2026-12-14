@@ -7,6 +7,7 @@ import { requireConsentedDonor } from '@/lib/auth'
 import {
   DONOR_CARD_BUCKET,
   DONOR_CARD_SIGNED_URL_TTL_SECONDS,
+  isUnknownBloodType,
 } from '@/lib/constants'
 import {
   isVerifiedDonorCardRequired,
@@ -89,8 +90,9 @@ export default async function DashboardPage({
   const userFullName =
     profile.full_name ?? (user.email ? user.email.split('@')[0] : 'Donor')
   const savedBloodType = profile.blood_type
-  const bloodType =
-    savedBloodType && savedBloodType !== 'Not set' ? savedBloodType : 'Unknown'
+  const bloodType = isUnknownBloodType(savedBloodType)
+    ? 'Unknown'
+    : savedBloodType!.trim()
 
   return (
     <section className="space-y-6">

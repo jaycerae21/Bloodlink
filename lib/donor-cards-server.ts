@@ -127,10 +127,15 @@ export async function processAndStoreDonorCard({
     })
 
   if (uploadError) {
-    console.error('[donor-cards] Storage upload failed:', uploadError.message)
+    console.error('[donor-cards] Storage upload failed', {
+      step: 'card_storage',
+      userId,
+      statusCode: (uploadError as { statusCode?: string }).statusCode ?? null,
+      message: uploadError.message,
+    })
     return {
       ok: false,
-      error: 'Could not store your donor card image right now. Please try again.',
+      error: "We couldn't upload your card. Please try again.",
     }
   }
 
@@ -150,11 +155,18 @@ export async function processAndStoreDonorCard({
     .single<DonorCardSummary>()
 
   if (insertError || !insertedCard) {
-    console.error('[donor-cards] Database insert failed:', insertError?.message)
+    console.error('[donor-cards] Database insert failed', {
+      step: 'card_record',
+      userId,
+      code: insertError?.code ?? null,
+      message: insertError?.message ?? 'No donor card row returned',
+      details: insertError?.details ?? null,
+      hint: insertError?.hint ?? null,
+    })
     await supabase.storage.from(DONOR_CARD_BUCKET).remove([storagePath])
     return {
       ok: false,
-      error: 'Could not save your donor card record. Please try again.',
+      error: "We couldn't upload your card. Please try again.",
     }
   }
 

@@ -14,7 +14,7 @@ import { SearchInput } from '@/components/ui/SearchInput'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
-import { DONOR_STATUSES } from '@/lib/constants'
+import { DONOR_STATUSES, formatBloodTypeLabel } from '@/lib/constants'
 import {
   getDonorVerification,
   type DonorCardDbStatus,
@@ -118,7 +118,13 @@ export default async function AdminDonorsPage({
   }
 
   if (searchPlan.kind === 'blood_type') {
-    query = query.eq('blood_type', searchPlan.bloodType)
+    if (searchPlan.bloodType === 'Unknown') {
+      query = query.or(
+        'blood_type.eq.Unknown,blood_type.eq.N/A,blood_type.eq.Not set,blood_type.is.null',
+      )
+    } else {
+      query = query.eq('blood_type', searchPlan.bloodType)
+    }
   } else if (searchPlan.kind === 'text') {
     if (searchPlan.singleLetter) {
       query = query.ilike('full_name', `${searchPlan.singleLetter}%`)
@@ -258,7 +264,7 @@ export default async function AdminDonorsPage({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <SearchInput
             paramName="q"
-            placeholder="Search name, initials (JD), blood type (O+, a neg), barangay, or contact..."
+            placeholder="Search name, initials (JD), blood type (O+, a neg, N/A), barangay, or contact..."
             ariaLabel="Search donors by name, initials, blood type, barangay, or contact"
             className="sm:max-w-xl"
           />
@@ -392,7 +398,7 @@ export default async function AdminDonorsPage({
                         </p>
                       </div>
                       <Badge variant="rejected" className="shrink-0">
-                        {donor.blood_type ?? 'Unknown'}
+                        {formatBloodTypeLabel(donor.blood_type)}
                       </Badge>
                     </div>
 
@@ -503,7 +509,7 @@ export default async function AdminDonorsPage({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle">
                       <Badge variant="rejected">
-                        {donor.blood_type ?? 'Unknown'}
+                        {formatBloodTypeLabel(donor.blood_type)}
                       </Badge>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 align-middle">

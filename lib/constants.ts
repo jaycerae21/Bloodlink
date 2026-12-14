@@ -13,6 +13,25 @@ export const BLOOD_TYPES = [
 
 export const PROFILE_BLOOD_TYPES = ['Unknown', ...BLOOD_TYPES] as const
 
+export const UNKNOWN_BLOOD_TYPE_LABEL = 'N/A'
+export const UNKNOWN_BLOOD_TYPE_HINT =
+  'If you are unsure, choose N/A. Blood type should be confirmed by medical staff.'
+
+export function isUnknownBloodType(value: string | null | undefined): boolean {
+  if (!value) return true
+  const normalized = value.trim().toLowerCase()
+  return (
+    normalized === '' ||
+    normalized === 'unknown' ||
+    normalized === 'not set' ||
+    normalized === 'n/a'
+  )
+}
+
+export function formatBloodTypeLabel(value: string | null | undefined): string {
+  return isUnknownBloodType(value) ? UNKNOWN_BLOOD_TYPE_LABEL : value!.trim()
+}
+
 export const AVAILABILITY_OPTIONS = [
   'Weekends',
   'Weekdays',

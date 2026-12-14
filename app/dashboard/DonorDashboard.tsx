@@ -9,6 +9,7 @@ import {
   Droplets,
   ExternalLink,
   HeartHandshake,
+  LogOut,
   MapPin,
   ShieldAlert,
   Trash2,
@@ -17,6 +18,7 @@ import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import {
+  logout,
   submitBloodRequest,
   submitDataRequest,
   updateDonorAvailability,
@@ -44,6 +46,9 @@ import {
   BLOOD_TYPES,
   MAX_OPEN_PENDING_REQUESTS,
   MAX_UNITS_NEEDED,
+  UNKNOWN_BLOOD_TYPE_HINT,
+  UNKNOWN_BLOOD_TYPE_LABEL,
+  formatBloodTypeLabel,
 } from '@/lib/constants'
 import { formatManilaDate, formatManilaDateTime } from '@/lib/date'
 import {
@@ -190,6 +195,20 @@ export default function DonorDashboard({
 
   const openPendingCount = myRequests.filter((r) => r.status === 'pending').length
 
+  const bannerLogoutForm = (
+    <form action={logout}>
+      <SubmitButton
+        variant="ghost"
+        size="sm"
+        pendingText="Logging out..."
+        className="min-h-[44px] text-muted hover:text-primary"
+      >
+        <LogOut className="h-4 w-4" aria-hidden="true" />
+        <span>Log out</span>
+      </SubmitButton>
+    </form>
+  )
+
   const verificationBanner =
     verification.status === 'pending' ? (
       <AlertBanner variant="info">
@@ -197,13 +216,16 @@ export default function DonorDashboard({
           <span>
             <strong>Verification pending:</strong> an administrator is reviewing your donor card. You can browse your dashboard and update availability while blood request submission awaits approval.
           </span>
-          <button
-            type="button"
-            onClick={() => selectTab('profile')}
-            className="font-semibold underline cursor-pointer"
-          >
-            View Verification
-          </button>
+          <span className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => selectTab('profile')}
+              className="min-h-[44px] px-1 font-semibold underline cursor-pointer sm:min-h-0"
+            >
+              View Verification
+            </button>
+            {bannerLogoutForm}
+          </span>
         </span>
       </AlertBanner>
     ) : verification.status === 'rejected' ? (
@@ -213,13 +235,16 @@ export default function DonorDashboard({
             <strong>Verification rejected</strong>
             {verification.rejectionReason ? `: ${verification.rejectionReason}` : '.'} Upload a clearer donor card to unlock blood requests.
           </span>
-          <button
-            type="button"
-            onClick={() => selectTab('profile')}
-            className="font-semibold underline cursor-pointer"
-          >
-            Upload a new card
-          </button>
+          <span className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => selectTab('profile')}
+              className="min-h-[44px] px-1 font-semibold underline cursor-pointer sm:min-h-0"
+            >
+              Upload a new card
+            </button>
+            {bannerLogoutForm}
+          </span>
         </span>
       </AlertBanner>
     ) : verification.status === 'expired' ? (
@@ -228,13 +253,16 @@ export default function DonorDashboard({
           <span>
             <strong>Your donor card expired, please upload a new one.</strong> Blood request submission is locked until re-verified.
           </span>
-          <button
-            type="button"
-            onClick={() => selectTab('profile')}
-            className="font-semibold underline cursor-pointer"
-          >
-            Upload a new card
-          </button>
+          <span className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => selectTab('profile')}
+              className="min-h-[44px] px-1 font-semibold underline cursor-pointer sm:min-h-0"
+            >
+              Upload a new card
+            </button>
+            {bannerLogoutForm}
+          </span>
         </span>
       </AlertBanner>
     ) : verification.status === 'expiring_soon' ? (
@@ -308,7 +336,7 @@ export default function DonorDashboard({
           {/* Blood type card */}
           <StatCard
             label="Blood type"
-            value={profile.blood_type}
+            value={formatBloodTypeLabel(profile.blood_type)}
             subtext="Self-reported type"
             tone="primary"
             badge={<Droplets className="h-4 w-4 text-primary" aria-hidden="true" />}
@@ -503,7 +531,7 @@ export default function DonorDashboard({
               <Input label="Full name" value={profile.full_name} readOnly />
               <Input
                 label="Blood type (self-reported)"
-                value={profile.blood_type}
+                value={formatBloodTypeLabel(profile.blood_type)}
                 readOnly
               />
               <Input label="Barangay" value={profile.barangay} readOnly />
@@ -709,8 +737,9 @@ export default function DonorDashboard({
                 name="blood_type"
                 label="Blood type (self-reported)"
                 defaultValue={profile.blood_type}
+                hint={UNKNOWN_BLOOD_TYPE_HINT}
               >
-                <option value="Unknown">I don&apos;t know / not sure</option>
+                <option value="Unknown">{UNKNOWN_BLOOD_TYPE_LABEL}</option>
                 {BLOOD_TYPES.map((type) => (
                   <option key={type}>{type}</option>
                 ))}
