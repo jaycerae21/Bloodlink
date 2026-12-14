@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/Input'
 import { Loader } from '@/components/ui/Loader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { DONOR_CARD_REJECTION_PRESETS } from '@/lib/constants'
+import { DONOR_CARD_REJECTION_PRESETS, formatBloodTypeLabel } from '@/lib/constants'
 import { formatManilaDate } from '@/lib/date'
 import type {
   DonorCardSummary,
@@ -171,7 +171,7 @@ export function DonorCardReviewDrawer({
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge variant="rejected">
-                      {data.donor.blood_type ?? 'Unknown'}
+                      {formatBloodTypeLabel(data.donor.blood_type)}
                     </Badge>
                     <StatusBadge status={data.verification.status} />
                   </div>
