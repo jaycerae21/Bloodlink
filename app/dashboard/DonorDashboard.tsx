@@ -415,7 +415,7 @@ export default function DonorDashboard({
                 {openPendingCount}/{MAX_OPEN_PENDING_REQUESTS} open
               </Badge>
             </div>
-            <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-foreground">
+            <p className="mt-3 font-display text-3xl font-extrabold tracking-[-0.025em] tabular-nums text-foreground">
               {myRequests.length}
             </p>
             <p className="mt-2 text-xs leading-relaxed text-muted">
@@ -559,7 +559,7 @@ export default function DonorDashboard({
                     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                       Previous blood donations
                     </p>
-                    <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+                    <p className="mt-2 font-display text-2xl font-extrabold tracking-[-0.02em] tabular-nums text-foreground">
                       {profile.previous_donation_count ?? 'Not recorded'}
                     </p>
                   </div>
