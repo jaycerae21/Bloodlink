@@ -475,7 +475,7 @@ export default async function AdminReportsPage({
                     key={item.label}
                     className="flex items-center justify-between gap-2 py-2.5"
                   >
-                    <span className="min-w-0 truncate font-medium text-foreground">
+                    <span className="min-w-0 break-words font-medium text-foreground">
                       {item.label}
                     </span>
                     <div className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
@@ -503,7 +503,7 @@ export default async function AdminReportsPage({
                     key={item.label}
                     className="flex items-center justify-between gap-2 py-2.5"
                   >
-                    <span className="min-w-0 truncate font-medium text-foreground">
+                    <span className="min-w-0 break-words font-medium text-foreground">
                       {item.label}
                     </span>
                     <div className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
@@ -544,7 +544,7 @@ export default async function AdminReportsPage({
                   className="rounded-lg border border-border bg-background p-3"
                 >
                   <StatusBadge status={item.status} />
-                  <p className="mt-2 font-mono text-xl font-bold tabular-nums text-foreground">
+                  <p className="mt-2 font-display text-xl font-extrabold tracking-[-0.02em] tabular-nums text-foreground">
                     {item.count}
                   </p>
                 </div>
@@ -562,10 +562,10 @@ export default async function AdminReportsPage({
                   key={item.bloodType}
                   className="rounded-lg border border-border bg-background p-2.5 text-center"
                 >
-                  <p className="font-mono text-xs font-bold text-primary">
+                  <p className="font-sans text-xs font-bold tabular-nums text-primary">
                     {item.bloodType}
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
+                  <p className="mt-1 font-display text-lg font-extrabold tracking-[-0.02em] tabular-nums text-foreground">
                     {item.count}
                   </p>
                 </div>
