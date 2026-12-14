@@ -25,7 +25,7 @@ export function PageHeader({
     >
       <div className="min-w-0 space-y-1">
         <SectionLabel>{eyebrow}</SectionLabel>
-        <h1 className="text-[clamp(1.5rem,2.4vw,2rem)] font-bold leading-tight tracking-tight text-foreground">
+        <h1 className="font-display text-[clamp(1.5rem,2.4vw,2rem)] font-bold leading-tight tracking-[-0.02em] text-foreground">
           {title}
         </h1>
         {description && (
