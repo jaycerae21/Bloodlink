@@ -59,7 +59,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={cn('text-lg font-semibold tracking-tight text-foreground', className)}
+      className={cn('font-display text-lg font-bold tracking-[-0.015em] text-foreground', className)}
       {...props}
     >
       {children}
