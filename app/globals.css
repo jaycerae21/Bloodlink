@@ -28,6 +28,13 @@
   --radius-ui: 0.5rem;
   --rail-collapsed: 64px;
   --rail-expanded: 240px;
+  --tracking-display: -0.025em;
+  --tracking-heading: -0.02em;
+  --tracking-label: 0.12em;
+  --tracking-eyebrow: 0.16em;
+  --leading-display: 1.08;
+  --leading-heading: 1.18;
+  --leading-body: 1.55;
 }
 
 @theme inline {
@@ -54,8 +61,9 @@
   --color-pending-bg: var(--pending-bg);
   --color-pending-border: var(--pending-border);
   --color-pending-ink: var(--pending-ink);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-display-face), var(--font-sans-face), "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-sans: var(--font-sans-face), "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 html,
@@ -66,7 +74,24 @@ body {
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  line-height: var(--leading-body);
+  font-kerning: normal;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: var(--tracking-heading);
+}
+
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
 }
 
 .no-scrollbar {
@@ -197,9 +222,15 @@ body {
 
 /* Keep Leaflet panes beneath fixed sidebar and sticky headers */
 .leaflet-container {
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
   z-index: 0;
   background-color: var(--surface-muted);
+}
+
+.leaflet-container h1,
+.leaflet-container h2,
+.leaflet-container h3 {
+  font-family: var(--font-display);
 }
 
 .leaflet-popup-pane {
@@ -296,6 +327,14 @@ body {
   body {
     background: #FFFFFF !important;
     color: #111111 !important;
+    font-family: var(--font-sans) !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display) !important;
   }
 
   aside,
