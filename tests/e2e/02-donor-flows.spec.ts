@@ -33,7 +33,7 @@ test.describe('Phase 1: Donor lifecycle, verification states, and dashboard flow
     await page.fill('input[name="previous_donation_count"]', '2')
     await page.selectOption('select[name="medical_condition_status"]', 'no')
     await page.check('input[name="consent"]')
-    await page.locator('button[type="submit"]').click()
+    await page.getByRole('button', { name: /Continue to donor card verification/i }).click()
 
     await page.waitForURL(/\/onboarding\?step=2/)
     await expect(page.getByText('Step 2 of 2', { exact: true })).toBeVisible()
