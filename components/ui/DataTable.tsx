@@ -30,7 +30,7 @@ export function DataTableHead({
   return (
     <thead
       className={cn(
-        'border-b border-border bg-background text-[11px] font-semibold uppercase tracking-[0.14em] text-muted',
+        'border-b border-border bg-background font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-muted',
         className,
       )}
     >
