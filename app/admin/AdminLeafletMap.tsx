@@ -134,7 +134,7 @@ export default function AdminLeafletMap({
         className: 'pointer-events-none bg-transparent border-0',
         iconSize: [24, 24],
         iconAnchor: [12, 12],
-        html: `<span style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;font-family:ui-monospace,monospace;font-size:11px;font-weight:700;color:${scale.textColor};text-shadow:${scale.textColor === '#FFFFFF' ? '0 1px 2px rgba(0,0,0,0.35)' : 'none'};">${area.count}</span>`,
+        html: `<span style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;font-family:var(--font-mono),ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:11px;font-weight:700;color:${scale.textColor};text-shadow:${scale.textColor === '#FFFFFF' ? '0 1px 2px rgba(0,0,0,0.35)' : 'none'};">${area.count}</span>`,
       })
     }
     return map
@@ -238,7 +238,7 @@ export default function AdminLeafletMap({
                     </div>
 
                     <div className="flex items-baseline gap-2 border-y border-border py-2.5">
-                      <span className="font-mono text-2xl font-bold tabular-nums text-primary">
+                      <span className="font-display text-2xl font-extrabold tracking-[-0.025em] tabular-nums text-primary">
                         {area.count}
                       </span>
                       <span className="text-xs font-medium text-muted">
