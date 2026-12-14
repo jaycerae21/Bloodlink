@@ -93,6 +93,7 @@ Exact versions below match `package.json`:
 | **UI Library** | React / React DOM | `19.2.8` | Component rendering, `useFormStatus`, `useTransition`, portals | First-class async form pending states aligned with Next.js Server Actions |
 | **Language** | TypeScript (`strict: true`) | `^5` | Static type safety across client, server, and helpers | Catches schema/prop mismatches and enforces strict server/client boundaries at build time |
 | **Styling** | Tailwind CSS + `@tailwindcss/postcss` | `^4` | Swiss/Bento CSS variable tokens (`@theme inline`) and responsive layout | Zero-runtime CSS utilities mapped cleanly to central brand palette tokens |
+| **Typography** | Self-hosted **Outfit**, **Inter**, **JetBrains Mono** (`next/font/local`) | `SIL OFL 1.1` | Local subsetted `.woff2` font tokens (`--font-display`, `--font-sans`, `--font-mono`) | Zero external font requests, matched Arial size-adjust fallbacks, clear numerals & blood types |
 | **Utilities** | `clsx` / `tailwind-merge` | `^2.1.1` / `^3.7.3` | Conditional class merging via `lib/cn.ts` | Prevents Tailwind class conflicts in reusable `/components/ui` primitives |
 | **Database & Auth** | `@supabase/supabase-js` + `@supabase/ssr` | `^2.112.4` / `^0.12.5` | PostgreSQL, Cookie SSR Auth, MFA, Private Storage, RLS | Centralizes authorization in Postgres policies while keeping HTTP-only SSR auth cookies |
 | **Validation** | `zod` | `^4.6.7` | Schema validation for auth, requests, card review, SMS, and CSV filters | Eliminates malformed inputs before reaching Supabase or Twilio |
@@ -141,8 +142,9 @@ flowchart LR
 Bloodlink/
 ├── app/
 │   ├── error.tsx & global-error.tsx     # Branded runtime error boundaries (no leaked stack traces)
-│   ├── globals.css                      # Tailwind v4 tokens, Swiss typography, Leaflet popup & print CSS
-│   ├── layout.tsx                       # Root metadata, icons, Geist fonts
+│   ├── fonts/                           # Self-hosted subsetted WOFF2s (Outfit, Inter, JetBrains Mono)
+│   ├── globals.css                      # Tailwind v4 tokens, Swiss typography scale, Leaflet popup & print CSS
+│   ├── layout.tsx                       # Root metadata, icons, next/font/local (--font-display-face, --font-sans-face, --font-mono-face)
 │   ├── manifest.ts                      # Web app manifest referencing 192px/512px icons
 │   ├── page.tsx                         # Public landing page (redirects authenticated sessions)
 │   ├── barangays.ts                     # Authoritative list of 22 Manolo Fortich barangays
@@ -190,7 +192,7 @@ Bloodlink/
 │   ├── diagnostics/                     # Read-only schema diagnostic, donor backfill, and admin inspect/restore SQL scripts
 │   ├── admin_promote.sql                # Owner-run SQL script to promote an admin account
 │   └── tests/                           # Transactional SQL RLS & storage verification scripts
-├── docs/                                # ADMIN_SETUP.md and SECURITY.md manual checklists
+├── docs/                                # ADMIN_SETUP.md, SECURITY.md, and FONTS.md documentation
 ├── public/                              # Cropped logos, manifest icons, Loader WASM & loader.lottie
 ├── tests/
 │   ├── *.test.ts                        # Vitest unit test suites
@@ -363,7 +365,7 @@ flowchart LR
 
 - **Palette Tokens (`app/globals.css`):**
   - Brand Primary `#B22222` (`--primary`), Critical/Urgent `#D90000` (`--critical`, calibrated for WCAG AA text & badge contrast), Accent `#FF4500` (`--accent`, paired with `#111111` ink on badges), Success/Verified `#00CED1` with high-contrast dark ink `#062E2F` (`--success` / `--success-ink`), Secondary `#366A97` (`--secondary`, calibrated `>= 4.5:1`), Pending Amber `#FEF3C7`/`#78350F`, Off-White Canvas `#FAFAF8` (`--background`), Card Surface `#FFFFFF`, Near-Black Text `#111111`.
-- **Typography & Layout:** Swiss/International typographic hierarchy using **Geist** sans & mono (`tabular-nums` for metrics and units), `SectionLabel` uppercase micro-labels, `8px` spacing discipline, shared `0.5rem` (`8px`) corner radius, and 12-column responsive Bento grids (`320px` single-column -> tablet 2-col -> desktop 12-col).
+- **Typography & Layout:** Swiss/International typographic hierarchy using self-hosted **SIL OFL 1.1** variable WOFF2s (`app/fonts/`, loaded via `next/font/local` in `app/layout.tsx` and mapped via `@theme inline` in `app/globals.css`): **Outfit** (`--font-display`, `100–900`) for headings, large KPI/report numerals, `SectionLabel` eyebrows, and buttons; **Inter** (`--font-sans`, `100–900`, `opsz 14–32`) for body copy, form controls, tables, badges, and blood-type labels (`tabular-nums`); and **JetBrains Mono** (`--font-mono`, `100–800`) for IDs, dates, phone numbers, and code (`tabular-nums`). See [docs/FONTS.md](docs/FONTS.md) for glyph coverage and switching instructions. Built on `8px` spacing discipline, shared `0.5rem` (`8px`) corner radius, and 12-column responsive Bento grids (`320px` single-column -> tablet 2-col -> desktop 12-col).
 - **Navigation Shell (`AppShell`, `Sidebar`):** Shared collapsible fixed rail (`64px` collapsed -> `240px` hover/focus overlay without layout reflow on `md+`) and off-canvas drawer + sticky topbar on `<768px` phones with `44px` minimum touch targets and persistent footer logout.
 - **Loading & Accessibility:** Immediate delayed feedback via `useDelayedPending` (`135ms` delay, `400ms` min hold) triggering inline button/nav `<Loader />` and a transparent screen-centered `xl` (`clamp(72px, 10vw, 96px)`) dotLottie indicator (`CenteredScreenLoader`), paired with route-level `loading.tsx` skeletons and `prefers-reduced-motion` fallbacks.
 
