@@ -1,19 +1,19 @@
 'use client'
 
 import { ShieldCheck } from 'lucide-react'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import {
   completeOnboarding,
   type OnboardingActionState,
 } from '@/app/auth/actions'
 import { barangays } from '@/app/barangays'
-import { AlertBanner } from '@/components/ui/AlertBanner'
-import { Button, SubmitButton } from '@/components/ui/Button'
+import { SubmitButton } from '@/components/ui/Button'
 import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
 import { Input } from '@/components/ui/Input'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
+import { useToast } from '@/components/ui/Toast'
 import {
   AVAILABILITY_OPTIONS,
   BLOOD_TYPES,
@@ -42,10 +42,13 @@ export function OnboardingStep1Form({
   defaultPreviousDonationCount,
   initialError,
 }: OnboardingStep1FormProps) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction] = useActionState(
     completeOnboarding,
     initialState,
   )
+  const { showToast } = useToast()
+  const formRef = useRef<HTMLFormElement | null>(null)
+  const errSeqRef = useRef(0)
 
   // Controlled state preserves every typed value if validation or DB save fails.
   const [fullName, setFullName] = useState(defaultFullName)
@@ -62,8 +65,22 @@ export function OnboardingStep1Form({
 
   const displayError = state.error ?? initialError
 
+  useEffect(() => {
+    if (!displayError) return
+    showToast({
+      id: `onboarding-step1-err-${++errSeqRef.current}`,
+      variant: 'error',
+      title: 'Could not save details',
+      message: displayError,
+      action: {
+        label: 'Try again',
+        onClick: () => formRef.current?.requestSubmit(),
+      },
+    })
+  }, [state, initialError, displayError, showToast])
+
   return (
-    <form action={formAction} className="mt-6 space-y-6">
+    <form ref={formRef} action={formAction} className="mt-6 space-y-6">
       <div className="grid gap-5 md:grid-cols-2">
         <Input
           name="full_name"
@@ -197,23 +214,6 @@ export function OnboardingStep1Form({
           </span>
         </label>
       </div>
-
-      {displayError && (
-        <AlertBanner variant="error">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>{displayError}</span>
-            <Button
-              type="submit"
-              variant="outline"
-              size="sm"
-              loading={pending}
-              disabled={pending}
-            >
-              Try again
-            </Button>
-          </div>
-        </AlertBanner>
-      )}
 
       <div>
         <SubmitButton
