@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
+import { ToastProvider } from '@/components/ui/Toast'
 import './globals.css'
 
 const displayFont = localFont({
@@ -76,7 +77,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${displayFont.variable} ${sansFont.variable} ${monoFont.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground selection:bg-primary/15 selection:text-primary">
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   )
