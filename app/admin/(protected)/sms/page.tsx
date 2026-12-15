@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { requireAdmin } from '@/lib/auth'
 import { SMS_ADMIN_RATE_LIMIT_PER_HOUR, SMS_MAX_RECIPIENTS_PER_SEND } from '@/lib/constants'
 import { formatManilaTime } from '@/lib/date'
@@ -91,8 +92,30 @@ export default async function AdminSmsPage({
         }
       />
 
-      {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
-      {params.sent && <AlertBanner variant="success">{params.sent}</AlertBanner>}
+      <RouteToast
+        items={[
+          ...(params.error
+            ? [
+                {
+                  id: `sms-err:${params.error}`,
+                  variant: 'error' as const,
+                  title: 'SMS dispatch failed',
+                  message: params.error,
+                },
+              ]
+            : []),
+          ...(params.sent
+            ? [
+                {
+                  id: `sms-sent:${params.sent}`,
+                  variant: 'success' as const,
+                  title: 'SMS dispatched',
+                  message: params.sent,
+                },
+              ]
+            : []),
+        ] satisfies RouteToastItem[]}
+      />
 
       <SmsHealthCheckCard
         providerId={providerMeta.id}
