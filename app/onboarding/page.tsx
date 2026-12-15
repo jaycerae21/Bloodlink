@@ -4,12 +4,12 @@ import { redirect } from 'next/navigation'
 import { logout } from '@/app/auth/actions'
 import { DonorCardSection } from '@/app/dashboard/DonorCardSection'
 import { OnboardingStep1Form } from '@/app/onboarding/OnboardingStep1Form'
-import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { getSessionContext } from '@/lib/auth'
 import { isUnknownBloodType } from '@/lib/constants'
 import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
@@ -158,15 +158,31 @@ export default async function OnboardingPage({
                 </p>
               </div>
 
-              {params.card === 'removed' && (
-                <AlertBanner variant="info">
-                  Your previous donor card was removed. Upload a new donor card photo below to continue using your dashboard.
-                </AlertBanner>
-              )}
-
-              {params.error && (
-                <AlertBanner variant="error">{params.error}</AlertBanner>
-              )}
+              <RouteToast
+                items={[
+                  ...(params.card === 'removed'
+                    ? [
+                        {
+                          id: 'onboarding-card-removed',
+                          variant: 'info' as const,
+                          title: 'Donor card removed',
+                          message:
+                            'Your previous donor card was removed. Upload a new donor card photo below to continue using your dashboard.',
+                        },
+                      ]
+                    : []),
+                  ...(params.error
+                    ? [
+                        {
+                          id: `onboarding-step2-err:${params.error}`,
+                          variant: 'error' as const,
+                          title: 'Could not continue',
+                          message: params.error,
+                        },
+                      ]
+                    : []),
+                ] satisfies RouteToastItem[]}
+              />
 
               <DonorCardSection
                 card={null}

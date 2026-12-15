@@ -107,7 +107,7 @@ export default async function Home() {
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-8 lg:grid-cols-12 lg:gap-12">
             <div className="animate-fade-up lg:col-span-7">
               <SectionLabel>Manolo Fortich, Bukidnon</SectionLabel>
-              <h1 className="mt-4 text-[clamp(2rem,4.5vw,3.35rem)] font-bold leading-[1.06] tracking-tight text-foreground [text-wrap:balance]">
+              <h1 className="mt-4 font-display text-[clamp(2rem,4.5vw,3.35rem)] font-extrabold leading-[1.06] tracking-[-0.03em] text-foreground [text-wrap:balance]">
                 Connect willing donors with people who need blood.
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-muted text-pretty sm:text-lg">

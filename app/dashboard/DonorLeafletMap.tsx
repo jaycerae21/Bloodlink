@@ -118,7 +118,7 @@ export default function DonorLeafletMap({
         className: 'pointer-events-none bg-transparent border-0',
         iconSize: [22, 22],
         iconAnchor: [11, 11],
-        html: `<span style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;font-family:ui-monospace,monospace;font-size:11px;font-weight:700;color:#FFFFFF;text-shadow:0 1px 2px rgba(0,0,0,0.4);">${site.order}</span>`,
+        html: `<span style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;font-family:var(--font-mono),ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:11px;font-weight:700;color:#FFFFFF;text-shadow:0 1px 2px rgba(0,0,0,0.4);">${site.order}</span>`,
       })
     }
     return map

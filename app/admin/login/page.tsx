@@ -3,7 +3,6 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { adminLogin } from '@/app/auth/actions'
-import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -11,6 +10,7 @@ import { FormPendingBanner } from '@/components/ui/FormPendingBanner'
 import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { getOptionalSessionContext } from '@/lib/auth'
 import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
@@ -122,11 +122,21 @@ export default async function AdminLoginPage({
                   required
                 />
 
-                {resolvedError && (
-                  <AlertBanner variant="error">{resolvedError}</AlertBanner>
-                )}
-
                 <div className="pt-1">
+                  <RouteToast
+                    items={
+                      resolvedError
+                        ? ([
+                            {
+                              id: `admin-login-err:${resolvedError}`,
+                              variant: 'error',
+                              title: 'Sign-in failed',
+                              message: resolvedError,
+                            },
+                          ] satisfies RouteToastItem[])
+                        : []
+                    }
+                  />
                   <SubmitButton
                     className="w-full"
                     size="lg"

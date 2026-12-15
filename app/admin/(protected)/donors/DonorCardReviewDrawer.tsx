@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Input'
 import { Loader } from '@/components/ui/Loader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useToast } from '@/components/ui/Toast'
 import { DONOR_CARD_REJECTION_PRESETS, formatBloodTypeLabel } from '@/lib/constants'
 import { formatManilaDate } from '@/lib/date'
 import type {
@@ -45,6 +46,7 @@ export function DonorCardReviewDrawer({
   donorId: string
   onClose: () => void
 }) {
+  const { showToast } = useToast()
   const [prevPropDonorId, setPrevPropDonorId] = useState(donorId)
   const [activeDonorId, setActiveDonorId] = useState(donorId)
   const [loading, setLoading] = useState(true)
@@ -75,7 +77,14 @@ export function DonorCardReviewDrawer({
         const payload = (await res.json().catch(() => null)) as ReviewPayload | null
         if (!active) return
         if (!res.ok || !payload) {
-          setError(payload?.error ?? 'Could not load donor card preview.')
+          const msg = payload?.error ?? 'Could not load donor card preview.'
+          setError(msg)
+          showToast({
+            id: `card-preview-err:${activeDonorId}`,
+            variant: 'error',
+            title: 'Preview failed',
+            message: msg,
+          })
           setLoading(false)
           return
         }
@@ -84,7 +93,16 @@ export function DonorCardReviewDrawer({
         setExpiresOn(payload.card?.expires_on ?? '')
         setReason(payload.card?.rejection_reason ?? '')
       } catch {
-        if (active) setError('Network error while loading donor card.')
+        if (active) {
+          const msg = 'Network error while loading donor card.'
+          setError(msg)
+          showToast({
+            id: `card-preview-err:${activeDonorId}`,
+            variant: 'error',
+            title: 'Network error',
+            message: msg,
+          })
+        }
       } finally {
         if (active) setLoading(false)
       }
@@ -94,7 +112,7 @@ export function DonorCardReviewDrawer({
     return () => {
       active = false
     }
-  }, [activeDonorId])
+  }, [activeDonorId, showToast])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

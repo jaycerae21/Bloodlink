@@ -48,7 +48,7 @@ export function StatCard({
       </div>
       <p
         className={cn(
-          'mt-3 font-mono text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-none tracking-tight tabular-nums',
+          'mt-3 font-display text-[clamp(1.75rem,3vw,2.25rem)] font-extrabold leading-none tracking-[-0.025em] tabular-nums',
           valueToneStyles[tone],
         )}
       >

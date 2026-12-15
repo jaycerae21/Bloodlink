@@ -3,12 +3,12 @@
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { useToast } from '@/components/ui/Toast'
 import { createClient } from '@/utils/supabase/client'
 
 export type TotpFactor = {
@@ -27,9 +27,8 @@ export function MfaGateClient({
   initialFactors: TotpFactor[]
 }) {
   const router = useRouter()
+  const { showToast, dismissToast } = useToast()
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
   const [currentLevel, setCurrentLevel] = useState<string | null>(initialLevel)
   const [factors, setFactors] = useState<TotpFactor[]>(initialFactors)
   const [enrollData, setEnrollData] = useState<{
@@ -46,7 +45,12 @@ export function MfaGateClient({
       supabase.auth.mfa.listFactors(),
     ])
     if (factorErr) {
-      setError('Could not load MFA factors.')
+      showToast({
+        id: 'mfa-feedback',
+        variant: 'error',
+        title: 'MFA error',
+        message: 'Could not load MFA factors.',
+      })
     } else {
       setCurrentLevel(aal?.currentLevel ?? null)
       setFactors((factorData?.totp ?? []) as TotpFactor[])
@@ -54,8 +58,7 @@ export function MfaGateClient({
   }
 
   const startEnrollment = async () => {
-    setError(null)
-    setSuccess(null)
+    dismissToast('mfa-feedback')
     setSubmitting(true)
     const supabase = createClient()
     const { data, error: enrollError } = await supabase.auth.mfa.enroll({
@@ -65,7 +68,12 @@ export function MfaGateClient({
     setSubmitting(false)
 
     if (enrollError || !data) {
-      setError(enrollError?.message ?? 'Could not start TOTP enrollment.')
+      showToast({
+        id: 'mfa-feedback',
+        variant: 'error',
+        title: 'Enrollment failed',
+        message: enrollError?.message ?? 'Could not start TOTP enrollment.',
+      })
       return
     }
 
@@ -77,8 +85,7 @@ export function MfaGateClient({
   }
 
   const verifyFactor = async (factorId: string) => {
-    setError(null)
-    setSuccess(null)
+    dismissToast('mfa-feedback')
     setSubmitting(true)
     const supabase = createClient()
     const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({
@@ -88,13 +95,23 @@ export function MfaGateClient({
     setSubmitting(false)
 
     if (verifyError) {
-      setError('Invalid 6-digit authentication code. Please try again.')
+      showToast({
+        id: 'mfa-feedback',
+        variant: 'error',
+        title: 'Verification failed',
+        message: 'Invalid 6-digit authentication code. Please try again.',
+      })
       return
     }
 
     setCode('')
     setEnrollData(null)
-    setSuccess('MFA verified (AAL2 session active).')
+    showToast({
+      id: 'mfa-feedback',
+      variant: 'success',
+      title: 'MFA verified',
+      message: 'MFA verified (AAL2 session active).',
+    })
     await refreshMfaState()
     router.refresh()
     router.push('/admin')
@@ -119,9 +136,6 @@ export function MfaGateClient({
             </Badge>
           </div>
         </CardHeader>
-
-        {error && <AlertBanner variant="error">{error}</AlertBanner>}
-        {success && <AlertBanner variant="success">{success}</AlertBanner>}
 
         {verifiedFactor ? (
           <div className="space-y-4">

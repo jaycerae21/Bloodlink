@@ -22,7 +22,7 @@ export function SectionLabel({
   return (
     <p
       className={cn(
-        'text-[11px] font-semibold uppercase tracking-[0.18em]',
+        'font-display text-[11px] font-semibold uppercase tracking-[0.14em]',
         toneStyles[tone],
         className,
       )}

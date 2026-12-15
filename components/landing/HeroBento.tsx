@@ -31,7 +31,7 @@ export function HeroBento() {
         style={{ animationDelay: '50ms' }}
       >
         <SectionLabel tone="white">Coverage</SectionLabel>
-        <p className="mt-2.5 text-4xl font-bold tabular-nums tracking-tight">
+        <p className="mt-2.5 font-display text-4xl font-extrabold tabular-nums tracking-[-0.03em]">
           <CountUpNumber target={barangays.length} />
         </p>
         <p className="mt-1 text-xs font-medium text-white">Barangays covered</p>
@@ -44,11 +44,11 @@ export function HeroBento() {
         style={{ animationDelay: '100ms' }}
       >
         <SectionLabel className="text-success-ink">Privacy</SectionLabel>
-        <p className="mt-2.5 text-2xl font-bold tracking-tight">RA 10173</p>
+        <p className="mt-2.5 font-display text-2xl font-extrabold tracking-[-0.025em]">RA 10173</p>
         <p className="mt-1 text-xs font-medium text-success-ink">Explicit donor consent</p>
       </Card>
 
-      {/* Facilities & Venues Tile (counts from constants, Geist tabular numerals) */}
+      {/* Facilities & Venues Tile (counts from constants, tabular numerals) */}
       <Card
         interactive
         className="animate-fade-up col-span-2 bg-surface"
@@ -57,14 +57,14 @@ export function HeroBento() {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <SectionLabel tone="secondary">Hospitals</SectionLabel>
-            <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+            <p className="mt-2 font-display text-2xl font-extrabold tabular-nums tracking-[-0.025em] text-foreground">
               <CountUpNumber target={hospitals.length} />
             </p>
             <p className="mt-0.5 text-xs text-muted">Partner facilities</p>
           </div>
           <div className="border-l border-border pl-4">
             <SectionLabel>Venues</SectionLabel>
-            <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+            <p className="mt-2 font-display text-2xl font-extrabold tabular-nums tracking-[-0.025em] text-foreground">
               <CountUpNumber target={DONATION_SITES.length} />
             </p>
             <p className="mt-0.5 text-xs text-muted">Donation sites</p>

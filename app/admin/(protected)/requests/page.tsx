@@ -11,6 +11,7 @@ import { NavLink } from '@/components/ui/NavLink'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import {
@@ -112,10 +113,30 @@ export default async function AdminRequestsPage({
         }
       />
 
-      {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
-      {params.updated && (
-        <AlertBanner variant="success">Request status updated.</AlertBanner>
-      )}
+      <RouteToast
+        items={[
+          ...(params.error
+            ? [
+                {
+                  id: `requests-err:${params.error}`,
+                  variant: 'error' as const,
+                  title: 'Update failed',
+                  message: params.error,
+                },
+              ]
+            : []),
+          ...(params.updated
+            ? [
+                {
+                  id: 'requests-updated',
+                  variant: 'success' as const,
+                  title: 'Request updated',
+                  message: 'Request status updated.',
+                },
+              ]
+            : []),
+        ] satisfies RouteToastItem[]}
+      />
 
       {/* Filter Pills */}
       <div className="flex flex-wrap gap-2">

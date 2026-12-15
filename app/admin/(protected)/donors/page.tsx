@@ -12,6 +12,7 @@ import { NavLink } from '@/components/ui/NavLink'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SearchInput } from '@/components/ui/SearchInput'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { DONOR_STATUSES, formatBloodTypeLabel } from '@/lib/constants'
@@ -249,15 +250,40 @@ export default async function AdminDonorsPage({
         />
       )}
 
-      {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
-      {params.updated && (
-        <AlertBanner variant="success">Donor status updated.</AlertBanner>
-      )}
-      {params.cardUpdated && (
-        <AlertBanner variant="success">
-          Donor verification marked as {params.cardUpdated}.
-        </AlertBanner>
-      )}
+      <RouteToast
+        items={[
+          ...(params.error
+            ? [
+                {
+                  id: `donors-err:${params.error}`,
+                  variant: 'error' as const,
+                  title: 'Update failed',
+                  message: params.error,
+                },
+              ]
+            : []),
+          ...(params.updated
+            ? [
+                {
+                  id: 'donors-updated',
+                  variant: 'success' as const,
+                  title: 'Donor updated',
+                  message: 'Donor status updated.',
+                },
+              ]
+            : []),
+          ...(params.cardUpdated
+            ? [
+                {
+                  id: `donors-card:${params.cardUpdated}`,
+                  variant: 'success' as const,
+                  title: 'Verification updated',
+                  message: `Donor verification marked as ${params.cardUpdated}.`,
+                },
+              ]
+            : []),
+        ] satisfies RouteToastItem[]}
+      />
 
       {/* Search & Combinable Filters */}
       <Card padding="md" className="space-y-4">

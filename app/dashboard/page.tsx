@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
 import DonorDashboard, { type DonorTabId } from '@/app/dashboard/DonorDashboard'
-import { AlertBanner } from '@/components/ui/AlertBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { requireConsentedDonor } from '@/lib/auth'
 import {
   DONOR_CARD_BUCKET,
@@ -111,32 +111,71 @@ export default async function DashboardPage({
         }
       />
 
-      {params.error && (
-        <AlertBanner variant="error">Request failed: {params.error}</AlertBanner>
-      )}
-      {params.request === 'success' && (
-        <AlertBanner variant="success">
-          Request sent to the admin successfully.
-        </AlertBanner>
-      )}
-      {params.profile === 'updated' && (
-        <AlertBanner variant="success">Your donor settings were updated.</AlertBanner>
-      )}
-      {params.data_request === 'submitted' && (
-        <AlertBanner variant="success">
-          Your data privacy request has been logged for review.
-        </AlertBanner>
-      )}
-      {params.card === 'uploaded' && (
-        <AlertBanner variant="success">
-          Your donor card was uploaded and queued for administrator verification.
-        </AlertBanner>
-      )}
-      {params.card === 'removed' && (
-        <AlertBanner variant="success">
-          Your donor card was removed from your profile.
-        </AlertBanner>
-      )}
+      <RouteToast
+        items={[
+          ...(params.error
+            ? [
+                {
+                  id: `dash-err:${params.error}`,
+                  variant: 'error' as const,
+                  title: 'Request failed',
+                  message: `Request failed: ${params.error}`,
+                },
+              ]
+            : []),
+          ...(params.request === 'success'
+            ? [
+                {
+                  id: 'dash-request-success',
+                  variant: 'success' as const,
+                  title: 'Blood request sent',
+                  message: 'Request sent to the admin successfully.',
+                },
+              ]
+            : []),
+          ...(params.profile === 'updated'
+            ? [
+                {
+                  id: 'dash-profile-updated',
+                  variant: 'success' as const,
+                  title: 'Settings saved',
+                  message: 'Your donor settings were updated.',
+                },
+              ]
+            : []),
+          ...(params.data_request === 'submitted'
+            ? [
+                {
+                  id: 'dash-data-request',
+                  variant: 'success' as const,
+                  title: 'Privacy request logged',
+                  message: 'Your data privacy request has been logged for review.',
+                },
+              ]
+            : []),
+          ...(params.card === 'uploaded'
+            ? [
+                {
+                  id: 'dash-card-uploaded',
+                  variant: 'success' as const,
+                  title: 'Donor card uploaded',
+                  message:
+                    'Your donor card was uploaded and queued for administrator verification.',
+                },
+              ]
+            : []),
+          ...(params.card === 'removed'
+            ? [
+                {
+                  id: 'dash-card-removed',
+                  variant: 'success' as const,
+                  title: 'Donor card removed',
+                  message: 'Your donor card was removed from your profile.',
+                },
+              ]
+            : []),
+        ] satisfies RouteToastItem[]}
+      />
 
       <Suspense fallback={null}>
         <DonorDashboard
