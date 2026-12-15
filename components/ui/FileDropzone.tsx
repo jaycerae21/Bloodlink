@@ -2,9 +2,9 @@
 
 import { Camera, ImagePlus, Trash2, UploadCloud } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Button } from '@/components/ui/Button'
 import { Loader } from '@/components/ui/Loader'
+import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import {
   DONOR_CARD_CLIENT_QUALITY,
@@ -82,9 +82,9 @@ export function FileDropzone({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const cameraInputRef = useRef<HTMLInputElement | null>(null)
 
+  const { showToast, dismissToast } = useToast()
   const [dragging, setDragging] = useState(false)
   const [compressing, setCompressing] = useState(false)
-  const [localError, setLocalError] = useState<string | null>(null)
 
   const previewUrl = useMemo(
     () => (selectedFile ? URL.createObjectURL(selectedFile) : null),
@@ -98,16 +98,26 @@ export function FileDropzone({
   }, [previewUrl])
 
   const processCandidate = async (candidate: File | null | undefined) => {
-    setLocalError(null)
+    dismissToast('dropzone-file-error')
     if (!candidate) return
 
     if (!ACCEPTED_MIME_TYPES.has(candidate.type)) {
-      setLocalError('Please choose a JPEG, PNG, or WebP image file.')
+      showToast({
+        id: 'dropzone-file-error',
+        variant: 'error',
+        title: 'Unsupported file format',
+        message: 'Please choose a JPEG, PNG, or WebP image file.',
+      })
       return
     }
 
     if (candidate.size > DONOR_CARD_MAX_BYTES * 3) {
-      setLocalError('Selected file is too large (over 15 MB before compression).')
+      showToast({
+        id: 'dropzone-file-error',
+        variant: 'error',
+        title: 'File too large',
+        message: 'Selected file is too large (over 15 MB before compression).',
+      })
       return
     }
 
@@ -116,7 +126,13 @@ export function FileDropzone({
     setCompressing(false)
 
     if (processed.size > DONOR_CARD_MAX_BYTES) {
-      setLocalError('Image is still larger than 5 MB after compression. Please use a clearer smaller photo.')
+      showToast({
+        id: 'dropzone-file-error',
+        variant: 'error',
+        title: 'File too large',
+        message:
+          'Image is still larger than 5 MB after compression. Please use a clearer smaller photo.',
+      })
       return
     }
 
@@ -124,7 +140,7 @@ export function FileDropzone({
   }
 
   const clearFile = () => {
-    setLocalError(null)
+    dismissToast('dropzone-file-error')
     onFileChange(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
     if (cameraInputRef.current) cameraInputRef.current.value = ''
@@ -250,8 +266,6 @@ export function FileDropzone({
           </div>
         </div>
       )}
-
-      {localError && <AlertBanner variant="error">{localError}</AlertBanner>}
     </div>
   )
 }
