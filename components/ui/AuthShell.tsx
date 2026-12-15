@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { Logo } from '@/components/ui/Logo'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Select } from '@/components/ui/Select'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import { warmLottieAssets } from '@/lib/preload-loader'
 
@@ -584,6 +585,31 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>
+      <RouteToast
+        items={[
+          ...(error
+            ? [
+                {
+                  id: `auth-err:${error}`,
+                  variant: 'error' as const,
+                  title:
+                    activeMode === 'signup' ? 'Could not create account' : 'Sign-in failed',
+                  message: error,
+                },
+              ]
+            : []),
+          ...(success
+            ? [
+                {
+                  id: `auth-ok:${success}`,
+                  variant: 'success' as const,
+                  title: 'Account notice',
+                  message: success,
+                },
+              ]
+            : []),
+        ] satisfies RouteToastItem[]}
+      />
 
       <div ref={gridRef} className="auth-split-grid">
         {/* LEFT HALF: Sign up form (base) + Log in red panel (overlay) */}
@@ -722,13 +748,6 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                         required
                         tabIndex={isSignupFormActive ? 0 : -1}
                       />
-
-                      {error && activeMode === 'signup' && (
-                        <AlertBanner variant="error">{error}</AlertBanner>
-                      )}
-                      {success && activeMode === 'signup' && (
-                        <AlertBanner variant="success">{success}</AlertBanner>
-                      )}
 
                       <div className="pt-1">
                         <SubmitButton
@@ -906,13 +925,6 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                         <AlertBanner variant="info">
                           Password resets are handled by your Manolo Fortich BloodLink coordinator desk. Reach out to an administrator to restore access.
                         </AlertBanner>
-                      )}
-
-                      {error && activeMode === 'login' && (
-                        <AlertBanner variant="error">{error}</AlertBanner>
-                      )}
-                      {success && activeMode === 'login' && (
-                        <AlertBanner variant="success">{success}</AlertBanner>
                       )}
 
                       <div className="pt-1">
