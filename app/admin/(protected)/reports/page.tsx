@@ -21,6 +21,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatCard } from '@/components/ui/StatCard'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { requireAdmin } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { formatManilaDate, formatManilaDateTime } from '@/lib/date'
@@ -282,10 +283,30 @@ export default async function AdminReportsPage({
         }
       />
 
-      {params.error && <AlertBanner variant="error">{params.error}</AlertBanner>}
-      {params.updated && (
-        <AlertBanner variant="success">Request status updated.</AlertBanner>
-      )}
+      <RouteToast
+        items={[
+          ...(params.error
+            ? [
+                {
+                  id: `reports-err:${params.error}`,
+                  variant: 'error' as const,
+                  title: 'Update failed',
+                  message: params.error,
+                },
+              ]
+            : []),
+          ...(params.updated
+            ? [
+                {
+                  id: 'reports-updated',
+                  variant: 'success' as const,
+                  title: 'Request updated',
+                  message: 'Request status updated.',
+                },
+              ]
+            : []),
+        ] satisfies RouteToastItem[]}
+      />
 
       <DateRangeFilter
         preset={filters.preset}
