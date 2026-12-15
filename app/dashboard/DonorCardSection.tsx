@@ -7,7 +7,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { deleteDonorCard } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Button, SubmitButton } from '@/components/ui/Button'
@@ -17,6 +17,7 @@ import { ImagePreview } from '@/components/ui/ImagePreview'
 import { Input } from '@/components/ui/Input'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useToast } from '@/components/ui/Toast'
 import {
   getDonorVerification,
   type DonorCardSummary,
@@ -55,17 +56,21 @@ export function DonorCardSection({
   const [cardNumber, setCardNumber] = useState(card?.card_number ?? '')
   const [issuedDate, setIssuedDate] = useState(card?.issued_date ?? '')
   const [expiresOn, setExpiresOn] = useState(card?.expires_on ?? '')
+  const { showToast, dismissToast } = useToast()
+  const uploadFormRef = useRef<HTMLFormElement | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
   const handleUpload = async (event?: React.FormEvent) => {
     event?.preventDefault()
-    setError(null)
-    setSuccessMsg(null)
+    dismissToast('donor-card-feedback')
 
     if (!selectedFile) {
-      setError('Please select or capture a photo of your donor card first.')
+      showToast({
+        id: 'donor-card-feedback',
+        variant: 'error',
+        title: 'No photo selected',
+        message: 'Please select or capture a photo of your donor card first.',
+      })
       return
     }
 
@@ -87,7 +92,18 @@ export function DonorCardSection({
         | null
 
       if (!response.ok || !json?.ok || !json.card) {
-        setError(json?.error ?? 'Could not upload your donor card. Please try again.')
+        showToast({
+          id: 'donor-card-feedback',
+          variant: 'error',
+          title: 'Upload failed',
+          message: json?.error ?? 'Could not upload your donor card. Please try again.',
+          action: selectedFile
+            ? {
+                label: 'Try again',
+                onClick: () => uploadFormRef.current?.requestSubmit(),
+              }
+            : undefined,
+        })
         setSubmitting(false)
         return
       }
@@ -102,10 +118,26 @@ export function DonorCardSection({
       }
 
       setReplacing(false)
-      setSuccessMsg('Donor card saved cleanly and queued for administrator verification.')
+      showToast({
+        id: 'donor-card-feedback',
+        variant: 'success',
+        title: 'Donor card saved',
+        message: 'Donor card saved cleanly and queued for administrator verification.',
+      })
       router.refresh()
     } catch {
-      setError('Network error while uploading donor card. Please try again.')
+      showToast({
+        id: 'donor-card-feedback',
+        variant: 'error',
+        title: 'Upload failed',
+        message: 'Network error while uploading donor card. Please try again.',
+        action: selectedFile
+          ? {
+              label: 'Try again',
+              onClick: () => uploadFormRef.current?.requestSubmit(),
+            }
+          : undefined,
+      })
     } finally {
       if (!isOnboarding) {
         setSubmitting(false)
@@ -161,26 +193,6 @@ export function DonorCardSection({
         </p>
       </div>
 
-      {error && (
-        <AlertBanner variant="error">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            {selectedFile && (
-              <Button
-                type="submit"
-                variant="outline"
-                size="sm"
-                loading={submitting}
-                disabled={submitting}
-              >
-                Try again
-              </Button>
-            )}
-          </div>
-        </AlertBanner>
-      )}
-      {successMsg && <AlertBanner variant="success">{successMsg}</AlertBanner>}
-
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="submit"
@@ -206,7 +218,7 @@ export function DonorCardSection({
             onClick={() => {
               setReplacing(false)
               setSelectedFile(null)
-              setError(null)
+              dismissToast('donor-card-feedback')
             }}
           >
             Cancel
@@ -218,7 +230,7 @@ export function DonorCardSection({
 
   if (isOnboarding) {
     return (
-      <form onSubmit={handleUpload} className="space-y-5">
+      <form ref={uploadFormRef} onSubmit={handleUpload} className="space-y-5">
         {uploaderBlock}
       </form>
     )
@@ -331,7 +343,7 @@ export function DonorCardSection({
                 onClick={() => {
                   setReplacing(true)
                   setConfirmDelete(false)
-                  setSuccessMsg(null)
+                  dismissToast('donor-card-feedback')
                 }}
               >
                 {verification.status === 'expiring_soon'
@@ -377,7 +389,7 @@ export function DonorCardSection({
         </div>
       )}
 
-      {replacing && <form onSubmit={handleUpload}>{uploaderBlock}</form>}
+      {replacing && <form ref={uploadFormRef} onSubmit={handleUpload}>{uploaderBlock}</form>}
     </Card>
   )
 }
