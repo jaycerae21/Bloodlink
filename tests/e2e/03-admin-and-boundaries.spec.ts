@@ -42,9 +42,9 @@ test.describe('Phase 2 & 4: Role boundaries, data leak prevention, and admin wor
     expect([303, 307, 401, 403]).toContain(exportRes.status())
 
     // Unsigned webhook call must fail with 401
-    const badWebhookRes = await page.request.post('/api/webhooks/sms/textbee', {
-      headers: { 'x-textbee-signature': 'invalid-hmac' },
-      data: { webhookEvent: 'MESSAGE_DELIVERED', smsBatchId: 'tb_1' },
+    const badWebhookRes = await page.request.post('/api/webhooks/sms/unisms', {
+      headers: { 'webhook-secret-key': 'invalid-secret' },
+      data: { event: 'message.sent', id: 'msg_1', message: { reference_id: 'msg_1', status: 'sent' } },
     })
     expect(badWebhookRes.status()).toBe(401)
 
@@ -147,11 +147,11 @@ test.describe('Phase 2 & 4: Role boundaries, data leak prevention, and admin wor
     // 6. SMS Composer & Health Check: shows active provider, excludes unverified/rejected/expired donors, sends SMS with opt-out wording
     await page.goto('/admin/sms')
     await expectNoA11yViolations(page, '/admin/sms')
-    await expect(page.getByText('TextBee (Own Android SIM)').first()).toBeVisible()
+    await expect(page.getByText('UniSMS PH API').first()).toBeVisible()
 
     const callsBeforeHealth = (await getMockTwilioCalls()).length
     await page.getByRole('button', { name: /Check connection/i }).click()
-    await expect(page.getByText(/Connected & device online/i)).toBeVisible()
+    await expect(page.getByText(/Active & funded/i)).toBeVisible()
     expect((await getMockTwilioCalls()).length).toBe(callsBeforeHealth)
 
     await expect(page.getByText('Elena Expired')).toHaveCount(0)
