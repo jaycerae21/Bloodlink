@@ -18,6 +18,7 @@ export default function SmsHealthCheckCard({
   envMessage,
   supportsDeviceStatus,
   supportsDeliveryWebhook,
+  webhookConfigured = false,
 }: {
   providerId: SmsProviderId
   providerLabel: string
@@ -26,6 +27,7 @@ export default function SmsHealthCheckCard({
   envMessage?: string
   supportsDeviceStatus: boolean
   supportsDeliveryWebhook: boolean
+  webhookConfigured?: boolean
 }) {
   const [health, setHealth] = useState<SmsHealthCheckResult | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -125,7 +127,11 @@ export default function SmsHealthCheckCard({
         <span>
           Delivery receipts:{' '}
           <strong className="text-foreground">
-            {supportsDeliveryWebhook ? 'Webhook supported' : 'Sent (unconfirmed)'}
+            {supportsDeliveryWebhook
+              ? providerId === 'unisms' && !webhookConfigured
+                ? 'Sent (unconfirmed) · webhook optional'
+                : 'Webhook supported'
+              : 'Sent (unconfirmed)'}
           </strong>
         </span>
         {supportsDeviceStatus && (
