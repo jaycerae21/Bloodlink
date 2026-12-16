@@ -17,8 +17,8 @@ import {
   setFakeSmsTestFailure,
 } from '@/lib/sms/providers/fake'
 import { semaphoreAdapter } from '@/lib/sms/providers/semaphore'
-import { textbeeAdapter } from '@/lib/sms/providers/textbee'
 import { twilioAdapter } from '@/lib/sms/providers/twilio'
+import { unismsAdapter } from '@/lib/sms/providers/unisms'
 import { calculateSmsSegments } from '@/lib/sms/segments'
 import { isTwilioConfigured, sendTwilioSms } from '@/lib/twilio'
 
@@ -28,7 +28,7 @@ function resetSmsEnv() {
   for (const key of Object.keys(process.env)) {
     if (
       key.startsWith('SMS_') ||
-      key.startsWith('TEXTBEE_') ||
+      key.startsWith('UNISMS_') ||
       key.startsWith('SEMAPHORE_') ||
       key.startsWith('TWILIO_') ||
       key.startsWith('FAKE_SMS_')
@@ -82,17 +82,17 @@ describe('calculateSmsSegments', () => {
 
 describe('provider selection and environment validation', () => {
   it('selects configured explicit SMS_PROVIDER and validates required variables', () => {
-    process.env.SMS_PROVIDER = 'textbee'
+    process.env.SMS_PROVIDER = 'unisms'
     expect(validateSmsProviderEnv()).toMatchObject({
       ok: false,
-      providerId: 'textbee',
-      missing: ['TEXTBEE_API_KEY'],
+      providerId: 'unisms',
+      missing: ['UNISMS_API_KEY'],
     })
 
-    process.env.TEXTBEE_API_KEY = 'tb_key_123'
+    process.env.UNISMS_API_KEY = 'sk_test_123'
     expect(validateSmsProviderEnv()).toEqual({
       ok: true,
-      providerId: 'textbee',
+      providerId: 'unisms',
       missing: [],
     })
 
@@ -126,111 +126,123 @@ describe('provider selection and environment validation', () => {
   })
 })
 
-describe('TextBee adapter', () => {
-  it('sends queued SMS, maps 4xx/5xx/offline/timeout errors, and verifies device health & webhook signatures', async () => {
-    process.env.SMS_PROVIDER = 'textbee'
-    process.env.TEXTBEE_API_KEY = 'tb_test_key'
-    process.env.TEXTBEE_DEVICE_ID = 'dev_1'
-    process.env.TEXTBEE_WEBHOOK_SECRET = 'tb_webhook_secret'
+describe('UniSMS adapter', () => {
+  it('sends SMS via Basic Auth, maps 4xx/5xx/credit errors, checks account credits, and verifies webhook signatures', async () => {
+    process.env.SMS_PROVIDER = 'unisms'
+    process.env.UNISMS_API_KEY = 'sk_test_key'
+    process.env.UNISMS_SENDER_NAME = 'BloodLink'
+    process.env.UNISMS_WEBHOOK_SECRET = 'unisms_webhook_secret'
 
     const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(JSON.stringify({ data: { smsBatchId: 'tb_batch_99' } }), {
-        status: 201,
-      }),
+      new Response(
+        JSON.stringify({
+          message: {
+            reference_id: 'msg_99',
+            status: 'pending',
+            recipient: '+639171234567',
+          },
+        }),
+        { status: 201 },
+      ),
     )
     vi.stubGlobal('fetch', fetchMock)
 
     const okRes = await sendSmsWithRetry({ to: '09171234567', body: 'Hello PH donor' })
     expect(okRes).toMatchObject({
       ok: true,
-      provider: 'textbee',
-      providerMessageId: 'tb_batch_99',
+      provider: 'unisms',
+      providerMessageId: 'msg_99',
       deliveryStatus: 'queued',
       attemptCount: 1,
     })
 
-    // Verify phone offline error category
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ error: 'Device offline or not connected' }), {
-        status: 400,
+      new Response(JSON.stringify({ errors: 'Insufficient credits' }), {
+        status: 422,
       }),
     )
-    const offlineSend = await textbeeAdapter.send({ to: '+639171234567', body: 'Test' })
-    expect(offlineSend).toMatchObject({
+    const creditErr = await unismsAdapter.send({ to: '+639171234567', body: 'Test' })
+    expect(creditErr).toMatchObject({
       ok: false,
-      errorCategory: 'device_offline',
-      retryable: true,
+      errorCategory: 'insufficient_credit',
+      retryable: false,
     })
 
-    // Verify 401 unauthorized + malformed non-JSON
-    fetchMock.mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
-    const unauth = await textbeeAdapter.send({ to: '+639171234567', body: 'Test' })
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'Invalid or missing API key' }), { status: 401 }),
+    )
+    const unauth = await unismsAdapter.send({ to: '+639171234567', body: 'Test' })
     expect(unauth).toMatchObject({ ok: false, errorCategory: 'unauthorized', retryable: false })
 
-    // Health check detecting offline Android device
     fetchMock.mockResolvedValueOnce(
       new Response(
-        JSON.stringify([{ _id: 'dev_1', model: 'Pixel 6a', enabled: true, isOnline: false }]),
+        JSON.stringify({
+          status: 'active',
+          email: 'admin@bloodlink.local',
+          billing: 'prepaid',
+          sms_credits: 0,
+        }),
         { status: 200 },
       ),
     )
-    const health = await textbeeAdapter.healthCheck()
+    const health = await unismsAdapter.healthCheck()
     expect(health.ok).toBe(false)
-    expect(health.deviceOffline).toBe(true)
-    expect(health.statusLabel).toBe('Gateway phone offline')
+    expect(health.statusLabel).toBe('Insufficient SMS credits')
 
-    // Webhook HMAC verification (valid + tampered + inbound STOP)
-    const deliveredRaw = JSON.stringify({
-      webhookEvent: 'MESSAGE_DELIVERED',
-      smsBatchId: 'tb_batch_99',
-      deliveredAt: '2026-12-12T01:00:00Z',
+    const sentRaw = JSON.stringify({
+      event: 'message.sent',
+      id: 'msg_99',
+      message: {
+        reference_id: 'msg_99',
+        status: 'sent',
+      },
     })
-    const sig = crypto
-      .createHmac('sha256', 'tb_webhook_secret')
-      .update(deliveredRaw)
-      .digest('hex')
-
-    const validHook = textbeeAdapter.parseDeliveryWebhook!({
-      headers: new Headers({ 'x-textbee-signature': sig }),
-      rawBody: deliveredRaw,
-      url: 'https://example.com/api/webhooks/sms/textbee',
+    const validHook = unismsAdapter.parseDeliveryWebhook!({
+      headers: new Headers({ 'webhook-secret-key': 'unisms_webhook_secret' }),
+      rawBody: sentRaw,
+      url: 'https://example.com/api/webhooks/sms/unisms',
     })
     expect(validHook).toEqual({
       valid: true,
       event: {
         kind: 'delivery_status',
-        provider: 'textbee',
-        providerMessageId: 'tb_batch_99',
-        deliveryStatus: 'delivered',
-        deliveredAt: '2026-12-12T01:00:00Z',
+        provider: 'unisms',
+        providerMessageId: 'msg_99',
+        deliveryStatus: 'sent',
+        deliveredAt: null,
         errorCategory: null,
       },
     })
 
-    const badHook = textbeeAdapter.parseDeliveryWebhook!({
-      headers: new Headers({ 'x-textbee-signature': 'deadbeef' }),
-      rawBody: deliveredRaw,
-      url: 'https://example.com/api/webhooks/sms/textbee',
+    const badHook = unismsAdapter.parseDeliveryWebhook!({
+      headers: new Headers({ 'webhook-secret-key': 'wrong-secret' }),
+      rawBody: sentRaw,
+      url: 'https://example.com/api/webhooks/sms/unisms',
     })
     expect(badHook).toMatchObject({ valid: false, status: 401 })
 
-    const stopRaw = JSON.stringify({
-      webhookEvent: 'MESSAGE_RECEIVED',
-      sender: '+639171234567',
-      message: 'STOP',
-    })
-    const stopSig = crypto
-      .createHmac('sha256', 'tb_webhook_secret')
-      .update(stopRaw)
+    const ts = String(Math.floor(Date.now() / 1000))
+    const hmacSig = crypto
+      .createHmac('sha256', 'unisms_webhook_secret')
+      .update(`wh_1.${ts}.${sentRaw}`)
       .digest('hex')
-    const stopHook = textbeeAdapter.parseDeliveryWebhook!({
-      headers: new Headers({ 'x-textbee-signature': stopSig }),
-      rawBody: stopRaw,
-      url: 'https://example.com/api/webhooks/sms/textbee',
+    const signedHook = unismsAdapter.parseDeliveryWebhook!({
+      headers: new Headers({
+        'webhook-id': 'wh_1',
+        'webhook-timestamp': ts,
+        'webhook-signature': `v1=${hmacSig}`,
+      }),
+      rawBody: sentRaw,
+      url: 'https://example.com/api/webhooks/sms/unisms',
     })
-    expect(stopHook).toMatchObject({
+    expect(signedHook).toMatchObject({
       valid: true,
-      event: { kind: 'inbound_opt_out', fromPhone: '+639171234567', keyword: 'STOP' },
+      event: {
+        kind: 'delivery_status',
+        provider: 'unisms',
+        providerMessageId: 'msg_99',
+        deliveryStatus: 'sent',
+      },
     })
   })
 })
