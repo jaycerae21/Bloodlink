@@ -10,6 +10,60 @@ const GSM7_BASIC_CHARS = new Set(
 // GSM 03.38 extended table characters each occupy 2 septets (escape + codepoint).
 const GSM7_EXTENDED_CHARS = new Set(['^', '{', '}', '\\', '[', '~', ']', '|', '€'])
 
+// UniSMS restricted GSM extension symbols that force 70/67-char segmentation (max 335 chars).
+const UNISMS_RESTRICTED_SYMBOLS = new Set(['^', '{', '}', '[', ']', '~', '\\', '|'])
+
+export type UniSmsLimitAssessment = {
+  charCount: number
+  hasRestrictedSymbols: boolean
+  hasUnsupportedNonGsm: boolean
+  maxChars: number
+  segments: number
+  exceedsMaxChars: boolean
+}
+
+/**
+ * Evaluates a full SMS payload (message + opt-out footer) against UniSMS API rules:
+ * - Normal text: 1 credit up to 160 chars, 153 per concat segment, max 670 chars.
+ * - Restricted symbols (^ { } [ ] ~ \ |): 1 credit up to 70 chars, 67 per concat segment, max 335 chars.
+ * - Emojis / non-GSM characters are not supported by UniSMS and are stripped/converted by the API.
+ */
+export function assessUniSmsMessage(text: string): UniSmsLimitAssessment {
+  const chars = Array.from(text)
+  let hasRestrictedSymbols = false
+  let hasUnsupportedNonGsm = false
+
+  for (const ch of chars) {
+    if (UNISMS_RESTRICTED_SYMBOLS.has(ch)) {
+      hasRestrictedSymbols = true
+    } else if (!GSM7_BASIC_CHARS.has(ch) && !GSM7_EXTENDED_CHARS.has(ch)) {
+      hasUnsupportedNonGsm = true
+    }
+  }
+
+  const charCount = chars.length
+  const restricted = hasRestrictedSymbols || hasUnsupportedNonGsm
+  const maxChars = restricted ? 335 : 670
+
+  let segments = 0
+  if (charCount > 0) {
+    if (restricted) {
+      segments = charCount <= 70 ? 1 : Math.ceil(charCount / 67)
+    } else {
+      segments = charCount <= 160 ? 1 : Math.ceil(charCount / 153)
+    }
+  }
+
+  return {
+    charCount,
+    hasRestrictedSymbols,
+    hasUnsupportedNonGsm,
+    maxChars,
+    segments,
+    exceedsMaxChars: charCount > maxChars,
+  }
+}
+
 export function calculateSmsSegments(text: string): SmsSegmentInfo {
   const chars = Array.from(text)
   let gsmUnits = 0
