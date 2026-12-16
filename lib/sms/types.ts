@@ -1,4 +1,4 @@
-export const SMS_PROVIDER_IDS = ['textbee', 'semaphore', 'twilio', 'fake'] as const
+export const SMS_PROVIDER_IDS = ['unisms', 'semaphore', 'twilio', 'fake'] as const
 
 export type SmsProviderId = (typeof SMS_PROVIDER_IDS)[number]
 
@@ -115,13 +115,13 @@ export type SmsProviderAdapter = {
 }
 
 export const SMS_PROVIDER_LABELS: Record<SmsProviderId, SmsProviderMetadata> = {
-  textbee: {
-    id: 'textbee',
-    label: 'TextBee (Own Android SIM)',
-    modeLabel: 'SIM / Carrier Load',
+  unisms: {
+    id: 'unisms',
+    label: 'UniSMS PH API',
+    modeLabel: 'Hosted PH Gateway',
     supportsDeliveryWebhook: true,
-    supportsBalanceCheck: false,
-    supportsDeviceStatus: true,
+    supportsBalanceCheck: true,
+    supportsDeviceStatus: false,
   },
   semaphore: {
     id: 'semaphore',
