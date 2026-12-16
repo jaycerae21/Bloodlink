@@ -578,34 +578,34 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { type: 'Full', status: 'active' })
   }
 
-  // Mock TextBee REST Endpoints
-  if (url.pathname === '/api/v1/gateway/send-sms' && method === 'POST') {
+  // Mock UniSMS REST Endpoints
+  if (url.pathname === '/api/sms' && method === 'POST') {
     const payload = JSON.parse((await readBody(req)).toString('utf8') || '{}')
-    const recipients = Array.isArray(payload.recipients) ? payload.recipients : []
-    for (const recipient of recipients) {
+    if (payload.recipient) {
       twilioCalls.push({
-        provider: 'textbee',
-        to: recipient,
-        deviceId: payload.deviceId || 'e2e-android-1',
-        body: payload.message || '',
+        provider: 'unisms',
+        to: payload.recipient,
+        from: payload.sender_id || 'Unisoft',
+        body: payload.content || '',
         at: new Date().toISOString(),
       })
     }
     return sendJson(res, 201, {
-      data: { smsBatchId: `tb_${crypto.randomUUID().slice(0, 10)}` },
+      message: {
+        reference_id: `msg_${crypto.randomUUID().slice(0, 10)}`,
+        status: 'pending',
+        recipient: payload.recipient,
+      },
     })
   }
-  if (url.pathname === '/api/v1/gateway/devices' && method === 'GET') {
+  if (url.pathname === '/api/account' && method === 'GET') {
     return sendJson(res, 200, {
-      data: [
-        {
-          _id: 'e2e-android-1',
-          model: 'Samsung Galaxy A15 (Mock)',
-          enabled: true,
-          isOnline: true,
-          lastHeartbeat: new Date().toISOString(),
-        },
-      ],
+      status: 'active',
+      email: 'coordinator@bloodlink.local',
+      sid_tokens: 1,
+      postpaid: null,
+      billing: 'prepaid',
+      sms_credits: 250,
     })
   }
 

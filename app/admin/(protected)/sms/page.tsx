@@ -1,8 +1,10 @@
 import { MessageSquare } from 'lucide-react'
 import SmsComposer from '@/app/admin/(protected)/sms/SmsComposer'
 import SmsHealthCheckCard from '@/app/admin/(protected)/sms/SmsHealthCheckCard'
+import { refreshSmsDeliveryStatus } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
+import { SubmitButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -125,6 +127,7 @@ export default async function AdminSmsPage({
         envMessage={envStatus.message}
         supportsDeviceStatus={providerMeta.supportsDeviceStatus}
         supportsDeliveryWebhook={providerMeta.supportsDeliveryWebhook}
+        webhookConfigured={Boolean(process.env.UNISMS_WEBHOOK_SECRET?.trim())}
       />
 
       {error ? (
@@ -171,6 +174,21 @@ export default async function AdminSmsPage({
                           Reason: {log.error_category.replaceAll('_', ' ')}
                         </p>
                       )}
+                      {log.provider === 'unisms' &&
+                        log.provider_message_id &&
+                        (log.delivery_status === 'queued' || log.delivery_status === 'unconfirmed') && (
+                          <form action={refreshSmsDeliveryStatus} className="pt-1">
+                            <input type="hidden" name="log_id" value={log.id} />
+                            <SubmitButton
+                              variant="ghost"
+                              size="sm"
+                              pendingText="Checking..."
+                              className="h-7 px-2 text-[11px]"
+                            >
+                              Refresh status
+                            </SubmitButton>
+                          </form>
+                        )}
                     </li>
                   ))}
                 </ul>
@@ -183,16 +201,21 @@ export default async function AdminSmsPage({
               <SectionLabel>SMS gateway setup steps</SectionLabel>
               <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted">
                 <li>
-                  <strong className="text-foreground">Own Android SIM (TextBee — Recommended):</strong>{' '}
-                  Install the TextBee Android app on <span className="italic">[PLACEHOLDER: coordinator phone]</span>, sign in, disable Android battery optimization for TextBee, keep Wi-Fi/mobile data on, and set <code className="font-mono text-foreground">SMS_PROVIDER=textbee</code>, <code className="font-mono text-foreground">TEXTBEE_API_KEY</code>, and optional <code className="font-mono text-foreground">TEXTBEE_DEVICE_ID</code>.
+                  <strong className="text-foreground">UniSMS (Primary — Philippine REST API):</strong>{' '}
+                  Create an account at <span className="font-mono text-foreground">unismsapi.com</span> for{' '}
+                  <span className="italic">[PLACEHOLDER: blood bank/LGU]</span>, generate a Secret Key (<code className="font-mono text-foreground">sk_...</code>) under API Keys, top up credits, and set <code className="font-mono text-foreground">SMS_PROVIDER=unisms</code> and <code className="font-mono text-foreground">UNISMS_API_KEY</code>.
                 </li>
                 <li>
-                  <strong className="text-foreground">Hosted PH Fallback (Semaphore):</strong>{' '}
-                  Create a Semaphore account for <span className="italic">[PLACEHOLDER: blood bank/LGU]</span>, load credits, optionally submit an NTC Sender ID, and set <code className="font-mono text-foreground">SMS_PROVIDER=semaphore</code> and <code className="font-mono text-foreground">SEMAPHORE_API_KEY</code>.
+                  <strong className="text-foreground">Sender ID (Optional):</strong>{' '}
+                  Set <code className="font-mono text-foreground">UNISMS_SENDER_NAME</code> to your registered Sender ID (required for Smart, TNT, and Sun). If omitted, UniSMS uses its default testing Sender ID (<code className="font-mono text-foreground">Unisoft</code>, Globe &amp; DITO only).
                 </li>
                 <li>
-                  <strong className="text-foreground">Delivery receipts webhook:</strong>{' '}
-                  Point TextBee webhook to <code className="font-mono text-foreground">/api/webhooks/sms/textbee</code> with <code className="font-mono text-foreground">TEXTBEE_WEBHOOK_SECRET</code>.
+                  <strong className="text-foreground">Delivery receipts webhook (Optional):</strong>{' '}
+                  Point UniSMS webhooks to <code className="font-mono text-foreground">/api/webhooks/sms/unisms</code> with <code className="font-mono text-foreground">UNISMS_WEBHOOK_SECRET</code>, or use <em>Refresh status</em> on recent UniSMS logs.
+                </li>
+                <li>
+                  <strong className="text-foreground">Semaphore Fallback (Optional):</strong>{' '}
+                  Set <code className="font-mono text-foreground">SMS_PROVIDER=semaphore</code> and <code className="font-mono text-foreground">SEMAPHORE_API_KEY</code> if switching gateways.
                 </li>
               </ol>
             </Card>

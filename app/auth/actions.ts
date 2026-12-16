@@ -26,6 +26,7 @@ import {
   checkSmsProviderHealth,
   dispatchAdminDonorSms,
   dispatchRequestStatusSms,
+  reconcileUniSmsLogStatus,
 } from '@/lib/sms'
 import type { SmsHealthCheckResult } from '@/lib/sms/types'
 import {
@@ -678,6 +679,21 @@ export async function updateDonorStatus(formData: FormData) {
 export async function runSmsHealthCheck(): Promise<SmsHealthCheckResult> {
   await requireAdmin()
   return checkSmsProviderHealth()
+}
+
+export async function refreshSmsDeliveryStatus(formData: FormData) {
+  const { supabase } = await requireAdmin()
+  const logId = String(formData.get('log_id') ?? '').trim()
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(logId)) {
+    redirect('/admin/sms?error=Invalid+SMS+log+identifier.')
+  }
+
+  const result = await reconcileUniSmsLogStatus(supabase, logId)
+  revalidatePath('/admin/sms')
+  if (!result.ok) {
+    redirect(`/admin/sms?error=${encodeURIComponent(result.error)}`)
+  }
+  redirect(`/admin/sms?sent=${encodeURIComponent(`Delivery status refreshed: ${result.deliveryStatus}.`)}`)
 }
 
 export async function sendDonorSms(formData: FormData) {

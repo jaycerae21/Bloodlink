@@ -117,7 +117,7 @@ begin
   blocked := false;
   begin
     insert into public.sms_logs (admin_id, recipient_donor_id, sms_type, status, provider, delivery_status)
-    values (donor_a_id, donor_b_id, 'custom', 'sent', 'textbee', 'sent');
+    values (donor_a_id, donor_b_id, 'custom', 'sent', 'unisms', 'sent');
   exception when insufficient_privilege then
     blocked := true;
   end;

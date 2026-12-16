@@ -14,7 +14,7 @@ import {
   SMS_OPT_OUT_FOOTER,
   formatBloodTypeLabel,
 } from '@/lib/constants'
-import { calculateSmsSegments } from '@/lib/sms/segments'
+import { assessUniSmsMessage, calculateSmsSegments } from '@/lib/sms/segments'
 
 type Donor = {
   id: string
@@ -44,7 +44,9 @@ export default function SmsComposer({
   const [message, setMessage] = useState(
     'Hello, this is the BloodLink admin. We would like to contact you about a blood donation request.',
   )
-  const segmentInfo = calculateSmsSegments(`${message}${SMS_OPT_OUT_FOOTER}`)
+  const fullPayload = `${message}${SMS_OPT_OUT_FOOTER}`
+  const segmentInfo = calculateSmsSegments(fullPayload)
+  const uniSmsAssessment = assessUniSmsMessage(fullPayload)
 
   const toggleDonor = (id: string) => {
     setSelectedIds((prev) => {
@@ -134,6 +136,20 @@ export default function SmsComposer({
               {segmentInfo.segments === 1 ? 'segment' : 'segments'})
             </span>
           </div>
+          {(uniSmsAssessment.hasRestrictedSymbols ||
+            uniSmsAssessment.hasUnsupportedNonGsm ||
+            uniSmsAssessment.exceedsMaxChars) && (
+            <p className="mt-1.5 text-xs text-pending-ink">
+              {uniSmsAssessment.hasUnsupportedNonGsm
+                ? 'UniSMS does not support emojis or non-GSM characters (they may be stripped/converted) and caps restricted messages at 335 total chars. '
+                : uniSmsAssessment.hasRestrictedSymbols
+                  ? 'Special symbols (^ { } [ ] ~ \\ |) reduce UniSMS segment capacity to 70/67 chars (max 335 total chars). '
+                  : ''}
+              {uniSmsAssessment.exceedsMaxChars
+                ? `Full message with footer is ${uniSmsAssessment.charCount} chars (exceeds UniSMS ${uniSmsAssessment.maxChars}-char limit).`
+                : ''}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">

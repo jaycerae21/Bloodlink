@@ -11,8 +11,8 @@ import { getDonorVerification } from '@/lib/donor-cards'
 import { maskPhoneNumber, normalizeSmsPhoneNumber } from '@/lib/phone'
 import { fakeSmsAdapter } from '@/lib/sms/providers/fake'
 import { semaphoreAdapter } from '@/lib/sms/providers/semaphore'
-import { textbeeAdapter } from '@/lib/sms/providers/textbee'
 import { twilioAdapter } from '@/lib/sms/providers/twilio'
+import { fetchUniSmsMessageStatus, unismsAdapter } from '@/lib/sms/providers/unisms'
 import { calculateSmsSegments } from '@/lib/sms/segments'
 import type {
   SmsDeliveryStatus,
@@ -27,7 +27,7 @@ import type {
 import { SMS_PROVIDER_IDS } from '@/lib/sms/types'
 
 const ADAPTERS: Record<SmsProviderId, SmsProviderAdapter> = {
-  textbee: textbeeAdapter,
+  unisms: unismsAdapter,
   semaphore: semaphoreAdapter,
   twilio: twilioAdapter,
   fake: fakeSmsAdapter,
@@ -44,16 +44,16 @@ export function resolveSmsProviderId(
       return { providerId: raw as SmsProviderId, explicit: true }
     }
     return {
-      providerId: 'textbee',
+      providerId: 'unisms',
       explicit: true,
       invalidConfiguredValue: raw,
     }
   }
 
   // Auto-detect sensible fallback when SMS_PROVIDER is unset:
-  // preserve existing Twilio environments seamlessly, otherwise prefer TextBee -> Semaphore.
-  if (env.TEXTBEE_API_KEY?.trim()) {
-    return { providerId: 'textbee', explicit: false }
+  // prefer UniSMS -> Semaphore -> Twilio, defaulting to UniSMS.
+  if (env.UNISMS_API_KEY?.trim()) {
+    return { providerId: 'unisms', explicit: false }
   }
   if (env.SEMAPHORE_API_KEY?.trim()) {
     return { providerId: 'semaphore', explicit: false }
@@ -66,7 +66,7 @@ export function resolveSmsProviderId(
     return { providerId: 'twilio', explicit: false }
   }
 
-  return { providerId: 'textbee', explicit: false }
+  return { providerId: 'unisms', explicit: false }
 }
 
 export function getSmsAdapter(providerId?: SmsProviderId): SmsProviderAdapter {
@@ -128,7 +128,7 @@ export async function checkSmsProviderHealth(
       configured: false,
       reachable: false,
       statusLabel: 'Invalid SMS_PROVIDER config',
-      summary: `SMS_PROVIDER="${resolved.invalidConfiguredValue}" is not recognized. Choose textbee, semaphore, twilio, or fake.`,
+      summary: `SMS_PROVIDER="${resolved.invalidConfiguredValue}" is not recognized. Choose unisms, semaphore, twilio, or fake.`,
       checkedAt: new Date().toISOString(),
     }
   }
@@ -252,6 +252,7 @@ export type SmsLogRow = {
   status: string
   created_at: string
   provider?: string | null
+  provider_message_id?: string | null
   delivery_status?: string | null
   error_category?: string | null
   attempt_count?: number | null
@@ -337,7 +338,7 @@ export async function fetchRecentSmsLogs(
   }
 
   const { data, error } = await buildQuery(
-    'id, sms_type, status, created_at, provider, delivery_status, error_category, attempt_count, delivered_at',
+    'id, sms_type, status, created_at, provider, provider_message_id, delivery_status, error_category, attempt_count, delivered_at',
   )
 
   if (!error && data) {
@@ -353,6 +354,53 @@ export async function fetchRecentSmsLogs(
     console.error('[sms] Failed to load sms_logs:', error.message)
   }
   return []
+}
+
+export async function reconcileUniSmsLogStatus(
+  supabase: SupabaseClient,
+  logId: string,
+): Promise<{ ok: true; deliveryStatus: SmsDeliveryStatus } | { ok: false; error: string }> {
+  const { data: row, error } = await supabase
+    .from('sms_logs')
+    .select('id, provider, provider_message_id, delivery_status')
+    .eq('id', logId)
+    .maybeSingle()
+
+  if (error || !row) {
+    return { ok: false, error: 'SMS log entry not found.' }
+  }
+
+  if (row.provider !== 'unisms' || !row.provider_message_id) {
+    return { ok: false, error: 'Status lookup is only available for UniSMS logs with a reference ID.' }
+  }
+
+  const lookup = await fetchUniSmsMessageStatus(row.provider_message_id)
+  if (!lookup.ok) {
+    return { ok: false, error: lookup.error }
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    delivery_status: lookup.deliveryStatus,
+  }
+  if (lookup.deliveryStatus === 'failed') {
+    updatePayload.status = 'failed'
+  } else if (lookup.deliveryStatus === 'delivered') {
+    updatePayload.status = 'sent'
+    updatePayload.delivered_at = new Date().toISOString()
+  } else if (lookup.deliveryStatus === 'sent') {
+    updatePayload.status = 'sent'
+  }
+
+  const { error: updateError } = await supabase
+    .from('sms_logs')
+    .update(updatePayload)
+    .eq('id', logId)
+
+  if (updateError) {
+    return { ok: false, error: 'Could not update SMS log status.' }
+  }
+
+  return { ok: true, deliveryStatus: lookup.deliveryStatus }
 }
 
 async function getAdminHourlySentCount(
