@@ -4,6 +4,7 @@ import { ArrowUpRight, MapPin, Search, Users, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
+import { BARANGAY_COORDINATES } from '@/app/barangays'
 import { AlertBanner } from '@/components/ui/AlertBanner'
 import { Badge } from '@/components/ui/Badge'
 import { buttonStyles } from '@/components/ui/button-styles'
@@ -29,31 +30,6 @@ const AdminLeafletMap = dynamic(
     ),
   },
 )
-
-const barangayCoverage = [
-  { name: 'Agusan Canyon', lat: 8.347, lng: 124.89 },
-  { name: 'Alae', lat: 8.412, lng: 124.886 },
-  { name: 'Dahilayan', lat: 8.37, lng: 124.95 },
-  { name: 'Dalirig', lat: 8.39, lng: 124.93 },
-  { name: 'Damilag', lat: 8.358, lng: 124.9 },
-  { name: 'Diclum', lat: 8.42, lng: 124.92 },
-  { name: 'Guilang-guilang', lat: 8.39, lng: 124.97 },
-  { name: 'Kalugmanan', lat: 8.326, lng: 124.86 },
-  { name: 'Lindaban', lat: 8.35, lng: 124.82 },
-  { name: 'Lingion', lat: 8.338, lng: 124.78 },
-  { name: 'Lunocan', lat: 8.305, lng: 124.83 },
-  { name: 'Maluko', lat: 8.355, lng: 124.75 },
-  { name: 'Mambatangan', lat: 8.421, lng: 124.84 },
-  { name: 'Mampayag', lat: 8.395, lng: 124.76 },
-  { name: 'Mantibugao', lat: 8.318, lng: 124.9 },
-  { name: 'Minsuro', lat: 8.435, lng: 124.78 },
-  { name: 'San Miguel', lat: 8.29, lng: 124.82 },
-  { name: 'Sankanan', lat: 8.298, lng: 124.72 },
-  { name: 'Santiago', lat: 8.425, lng: 124.93 },
-  { name: 'Sto. Niño', lat: 8.44, lng: 124.87 },
-  { name: 'Tankulan', lat: 8.379, lng: 124.85 },
-  { name: 'Ticala', lat: 8.323, lng: 124.77 },
-] as const
 
 type Donor = {
   id: string
@@ -81,7 +57,7 @@ export default function AdminMap({
   )
 
   const areasWithCounts = useMemo(() => {
-    return barangayCoverage.map((area) => {
+    return BARANGAY_COORDINATES.map((area) => {
       const matched = activeDonors.filter(
         (donor) => donor.barangay?.trim().toLowerCase() === area.name.toLowerCase(),
       )
