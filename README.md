@@ -66,6 +66,7 @@ To design and implement a secure, mobile-responsive blood donor verification and
   - **Submit Blood Request (`?tab=request`):** Gated by `getDonorVerification()` + `REQUIRE_VERIFIED_DONOR_CARD` (server and UI); collects requester name, patient name, blood type, integer units (`1–10`), urgency (`normal` / `urgent`), hospital, and optional reason.
   - **My Requests (`?tab=requests`):** Read-only status list (`pending`, `approved`, `rejected`, `fulfilled`).
   - **Map of Manolo (`?tab=map`):** Interactive Leaflet map synced with the 3 Manolo Fortich donation sites (`MHO`, `Barangay Tankulan Covered Court`, `Northern Bukidnon State College`) and Google Maps directions links.
+    - **Location feature (browser-only):** Donors can optionally click **Use my location** (or **Update my location** when browser permission is already granted) to see a `"You are here"` marker and rank all verified venues nearest-first using straight-line haversine distance (`lib/geo.ts`), or use **Use my barangay instead** with the shared 22-barangay coordinates (`app/barangays.ts`). Location stays strictly in browser component memory — it is never sent to the server, saved in the database, persisted across reloads, or logged, and only a plain Google Maps directions URL (`origin` + `destination` when known) is opened on click. Pre-click permission copy in `DonorMapPanel.tsx` and `/privacy` is marked `[PLACEHOLDER]` for DPO/legal review.
 
 ### 3.2 Administrator Features
 - **Operations Overview (`/admin`):** Live bento metrics for total requests, pending requests, urgent pending requests, verified donors (with awaiting-review subtitle), active verified donors, blood-type queue snapshot, and coverage/SMS shortcuts.
@@ -147,7 +148,7 @@ Bloodlink/
 │   ├── layout.tsx                       # Root metadata, icons, next/font/local (--font-display-face, --font-sans-face, --font-mono-face)
 │   ├── manifest.ts                      # Web app manifest referencing 192px/512px icons
 │   ├── page.tsx                         # Public landing page (redirects authenticated sessions)
-│   ├── barangays.ts                     # Authoritative list of 22 Manolo Fortich barangays
+│   ├── barangays.ts                     # Authoritative list & coordinates of 22 Manolo Fortich barangays
 │   ├── hospitals.ts                     # 3 partner hospitals in Manolo Fortich
 │   ├── donation-sites.ts                # Typed constant for MHO, Tankulan Court, and NBSC venues
 │   ├── request-urgency.ts               # Urgency enum & labels ('normal' -> Routine, 'urgent' -> Urgent)
@@ -159,7 +160,8 @@ Bloodlink/
 │   │   ├── layout.tsx & page.tsx        # Consented-donor gate + AppShell + Bento overview & card data loader
 │   │   ├── DonorDashboard.tsx           # 6-tab donor workspace with request gating & verification banners
 │   │   ├── DonorCardSection.tsx         # Onboarding Step 2 & Profile verification/card upload/removal UI
-│   │   ├── DonorLeafletMap.tsx          # Client-only Leaflet venue map with bounds sync
+│   │   ├── DonorMapPanel.tsx            # Optional browser-only location controls, barangay fallback & nearest-venue list
+│   │   ├── DonorLeafletMap.tsx          # Client-only Leaflet venue map with donor marker & bounds sync
 │   │   └── donor-card/route.ts          # Multipart POST handler validating & storing sanitized card images
 │   └── admin/
 │       ├── login/page.tsx               # Publicly unlinked admin login route (outside protected group)
@@ -185,6 +187,7 @@ Bloodlink/
 ├── hooks/useDelayedPending.ts           # 135ms delay / 400ms minimum hold timer hook
 ├── lib/
 │   ├── sms/                             # Provider-agnostic SMS layer (types, segments, UniSMS/Semaphore/Twilio/Fake adapters, retry & webhook persistence)
+│   ├── geo.ts                           # Client-safe haversine distance, venue ranking & Google Maps link helpers
 │   └── ...                              # Auth, roles, donor-cards, reports, donor-search, date, phone, status, legacy twilio wrapper, validation, constants
 ├── utils/supabase/                      # SSR & browser Supabase client factories
 ├── supabase/
@@ -381,7 +384,7 @@ flowchart LR
 - **Atomic Verification Sync & Anti-Escalation:** Non-admin updates to `role`, `verification_status`, `verification_grace_until`, `donor_status`, and `consent` are rejected at the trigger level (`prevent_profile_privilege_escalation()`), while donor card uploads/removals and admin decisions (`review_donor_card()`) synchronize `donor_cards` and `profiles.verification_status` atomically.
 - **Private Image Pipeline:** Client resizing (`1600px`) is paired with strict server-side verification (`detectImageFormatFromBytes` for JPEG/PNG/WebP), `sharp` re-encoding to strip EXIF/GPS/IPTC/XMP tags, server-generated UUID object paths (`{donor_id}/{uuid}.{ext}`), `Cache-Control: no-store`, and `120s–180s` signed URLs never exposing `storage_path` to client props or reports.
 - **Abuse, SMS & Input Controls:** Every action validates via `zod`; blood requests are capped at `3` open pending and `5` per 24 hours in both actions and SQL triggers; SMS is limited to verified, consented, non-opted-out donors with `30`/hour per-admin limits and metadata-only `sms_logs`. Reports CSV exports escape spreadsheet formulas (`=`, `+`, `-`, `@`, `\t`, `\r`).
-- **HTTP Security Headers (`next.config.ts`):** Configures `Content-Security-Policy` (`self`, `'wasm-unsafe-eval'` for self-hosted dotLottie WASM, Supabase HTTPS/WSS, OpenStreetMap tile domains), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`.
+- **HTTP Security Headers (`next.config.ts`):** Configures `Content-Security-Policy` (`self`, `'wasm-unsafe-eval'` for self-hosted dotLottie WASM, Supabase HTTPS/WSS, OpenStreetMap tile domains; inline SVG donor markers avoid extra image requests), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy` (`camera=(), microphone=(), geolocation=(self)` — permitting same-origin browser geolocation only when triggered by a donor click, while keeping coordinates strictly in browser memory).
 - **Relation to RA 10173:** Implements consent versioning (`consent_records`), least-privilege directory queries (isolating `medical_condition_details` to `/admin/donors/[id]`), communication opt-out (`sms_opt_out`), and `export`/`deletion` tracking (`data_requests`). *Note: Formal RA 10173 compliance also requires organizational policies, DPO appointment, legal copy replacement, and Supabase Dashboard settings documented in `docs/SECURITY.md`.*
 
 ---
@@ -523,6 +526,7 @@ Before launch, complete the manual dashboard and governance items listed in [doc
 - **Data & Config Consolidation:** Synchronized landing venues from `DONATION_SITES` (adding NBSC), unified urgency labels across filters and reports, extracted image/URL/map constants into `lib/constants.ts` and `LeafletMapControls.tsx`, standardized Manila timezone formatting in `lib/date.ts`, and added `app/error.tsx` & `app/global-error.tsx`.
 - **Security, Contrast & Performance:** Upgraded Next.js to `^16.5.1` (0 production audit vulnerabilities), added `metadataBase`, provisioned `0006_query_indexes.sql`, fixed `inert` handling in `AuthShell`, calibrated `--secondary` (`#366A97`), `--critical` (`#D90000`), and accent badge contrast (`#111111` on `#FF4500`) to meet WCAG 2.1 AA, and cleaned unused boilerplate assets.
 - **Provider-Agnostic SMS & UniSMS Integration:** Migrated default SMS delivery in `lib/sms/` from the prior gateway adapter to **UniSMS** (`https://unismsapi.com/api`, `SMS_PROVIDER=unisms`) with HTTP Basic Auth (`sk_...`), `GET /api/account` credit/postpaid health checks, `GET /api/sms/:reference_id` on-demand status reconciliation, `POST /api/webhooks/sms/unisms` webhook verification, `0009_unisms_provider.sql`, and preserved **Semaphore**, **Twilio** (legacy), and **Fake** adapters.
+- **Donor Map Location Feature (Browser-Only):** Added opt-in **"Use my location"** (Permissions API-aware, single `getCurrentPosition` on click, `10s` timeout, full error/low-accuracy handling), **"Use my barangay instead"** fallback backed by shared `BARANGAY_COORDINATES` in `app/barangays.ts`, client-side haversine ranking (`lib/geo.ts`), inline SVG `"You are here"` marker + accuracy circle in `DonorLeafletMap.tsx`, `Permissions-Policy: geolocation=(self)` in `next.config.ts`, and `[PLACEHOLDER]` location notice updates in `app/privacy/page.tsx` and `DonorMapPanel.tsx`.
 - **Maintaining Docs:** When routes, migrations (`supabase/migrations/`), or environment flags change, update `README.md` (Section 6, Section 12, and this Changelog) and `docs/ADMIN_SETUP.md` in the same change.
 
 ### Limitations and Future Work
