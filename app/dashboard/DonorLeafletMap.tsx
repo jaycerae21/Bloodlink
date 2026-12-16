@@ -4,6 +4,7 @@ import L from 'leaflet'
 import { ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Circle,
   CircleMarker,
   MapContainer,
   Marker,
@@ -26,6 +27,15 @@ import {
 } from '@/components/ui/LeafletMapControls'
 import { Loader } from '@/components/ui/Loader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { buildGoogleMapsDirectionsUrl, formatApproxDistance } from '@/lib/geo'
+
+export type DonorMapOrigin = {
+  lat: number
+  lng: number
+  accuracyMeters: number | null
+  source: 'gps' | 'barangay'
+  barangayName?: string
+}
 
 const TONE_PALETTE: Record<
   DonationSite['tone'],
@@ -45,19 +55,40 @@ function getAllSitesBounds(): [[number, number], [number, number]] {
   ]
 }
 
+function computeExpandedBounds(
+  origin: DonorMapOrigin,
+): [[number, number], [number, number]] {
+  const [[minLat, minLng], [maxLat, maxLng]] = MANOLO_FORTICH_BOUNDS
+  const pad = 0.04
+  return [
+    [Math.min(minLat, origin.lat - pad), Math.min(minLng, origin.lng - pad)],
+    [Math.max(maxLat, origin.lat + pad), Math.max(maxLng, origin.lng + pad)],
+  ]
+}
+
 function VenueMapController({
   selectedSite,
   focusTick,
   circleRefs,
   allBounds,
+  donorLocation,
+  nearestSite,
+  locationFocusTick,
+  resetViewTick,
 }: {
   selectedSite: DonationSite
   focusTick: number
   circleRefs: React.RefObject<Record<string, L.CircleMarker | null>>
   allBounds: [[number, number], [number, number]]
+  donorLocation: DonorMapOrigin | null
+  nearestSite: DonationSite | null
+  locationFocusTick: number
+  resetViewTick: number
 }) {
   const map = useMap()
   const fittedInitialRef = useRef(false)
+  const lastLocationTickRef = useRef(0)
+  const lastResetTickRef = useRef(0)
 
   useEffect(() => {
     if (!fittedInitialRef.current) {
@@ -88,6 +119,47 @@ function VenueMapController({
     }
   }, [focusTick, selectedSite, map, circleRefs])
 
+  useEffect(() => {
+    if (locationFocusTick === 0 || locationFocusTick === lastLocationTickRef.current) {
+      return
+    }
+    lastLocationTickRef.current = locationFocusTick
+    if (!donorLocation) return
+
+    map.setMaxBounds(computeExpandedBounds(donorLocation))
+
+    const points: [number, number][] = [[donorLocation.lat, donorLocation.lng]]
+    if (nearestSite) {
+      points.push([nearestSite.lat, nearestSite.lng])
+    } else {
+      for (const site of DONATION_SITES) {
+        points.push([site.lat, site.lng])
+      }
+    }
+
+    const bounds = L.latLngBounds(points)
+    map.fitBounds(bounds, {
+      padding: [56, 56],
+      maxZoom: 15,
+      animate: !prefersReducedMotion(),
+    })
+  }, [locationFocusTick, donorLocation, nearestSite, map])
+
+  useEffect(() => {
+    if (resetViewTick === 0 || resetViewTick === lastResetTickRef.current) {
+      return
+    }
+    lastResetTickRef.current = resetViewTick
+
+    map.closePopup()
+    map.setMaxBounds(MANOLO_FORTICH_BOUNDS)
+    map.fitBounds(allBounds, {
+      padding: [48, 48],
+      maxZoom: 15,
+      animate: !prefersReducedMotion(),
+    })
+  }, [resetViewTick, allBounds, map])
+
   return null
 }
 
@@ -95,10 +167,18 @@ export default function DonorLeafletMap({
   selectedSiteId = DONATION_SITES[0].id,
   focusTick = 0,
   onSelectSite,
+  donorLocation = null,
+  nearestSiteId = null,
+  locationFocusTick = 0,
+  resetViewTick = 0,
 }: {
   selectedSiteId?: DonationSite['id']
   focusTick?: number
   onSelectSite?: (siteId: DonationSite['id']) => void
+  donorLocation?: DonorMapOrigin | null
+  nearestSiteId?: DonationSite['id'] | null
+  locationFocusTick?: number
+  resetViewTick?: number
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const circleRefs = useRef<Record<string, L.CircleMarker | null>>({})
@@ -110,6 +190,13 @@ export default function DonorLeafletMap({
   const allBounds = useMemo(() => getAllSitesBounds(), [])
   const selectedSite =
     DONATION_SITES.find((site) => site.id === selectedSiteId) ?? DONATION_SITES[0]
+  const nearestSite = useMemo(
+    () =>
+      nearestSiteId
+        ? DONATION_SITES.find((site) => site.id === nearestSiteId) ?? null
+        : null,
+    [nearestSiteId],
+  )
 
   const numberIcons = useMemo(() => {
     const map: Record<string, L.DivIcon> = {}
@@ -124,6 +211,23 @@ export default function DonorLeafletMap({
     return map
   }, [])
 
+  const donorMarkerLabel = donorLocation
+    ? donorLocation.source === 'barangay' && donorLocation.barangayName
+      ? `Based on Barangay ${donorLocation.barangayName}`
+      : 'You are here'
+    : 'You are here'
+
+  // Inline SVG DivIcon avoids external marker PNG requests under strict CSP.
+  const donorIcon = useMemo(() => {
+    const safeLabel = donorMarkerLabel.replace(/"/g, '&quot;')
+    return L.divIcon({
+      className: 'bg-transparent border-0',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+      html: `<span role="img" aria-label="${safeLabel}" style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#00CED1" fill-opacity="0.28" stroke="#111111" stroke-width="2"/><circle cx="14" cy="14" r="6" fill="#00CED1" stroke="#FFFFFF" stroke-width="2"/></svg></span>`,
+    })
+  }, [donorMarkerLabel])
+
   const handleWheelBlocked = useCallback(() => {
     setShowWheelHint(true)
   }, [])
@@ -133,6 +237,21 @@ export default function DonorLeafletMap({
     const timer = window.setTimeout(() => setShowWheelHint(false), 2200)
     return () => window.clearTimeout(timer)
   }, [showWheelHint])
+
+  const activeResetBounds = useMemo<[[number, number], [number, number]]>(() => {
+    if (!donorLocation) return allBounds
+    const targetSite = nearestSite ?? DONATION_SITES[0]
+    return [
+      [
+        Math.min(donorLocation.lat, targetSite.lat),
+        Math.min(donorLocation.lng, targetSite.lng),
+      ],
+      [
+        Math.max(donorLocation.lat, targetSite.lat),
+        Math.max(donorLocation.lng, targetSite.lng),
+      ],
+    ]
+  }, [donorLocation, nearestSite, allBounds])
 
   return (
     <div className="space-y-2">
@@ -170,6 +289,10 @@ export default function DonorLeafletMap({
             focusTick={focusTick}
             circleRefs={circleRefs}
             allBounds={allBounds}
+            donorLocation={donorLocation}
+            nearestSite={nearestSite}
+            locationFocusTick={locationFocusTick}
+            resetViewTick={resetViewTick}
           />
           <MapResizeWatcher containerRef={containerRef} />
           <TouchDragController interactive={touchUnlocked} />
@@ -177,7 +300,7 @@ export default function DonorLeafletMap({
             containerRef={containerRef}
             onWheelBlocked={handleWheelBlocked}
           />
-          <LeafletZoomControls resetBounds={allBounds} />
+          <LeafletZoomControls resetBounds={activeResetBounds} />
 
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -193,10 +316,71 @@ export default function DonorLeafletMap({
             }}
           />
 
+          {donorLocation &&
+            donorLocation.source === 'gps' &&
+            donorLocation.accuracyMeters != null &&
+            donorLocation.accuracyMeters > 0 && (
+              <Circle
+                center={[donorLocation.lat, donorLocation.lng]}
+                radius={donorLocation.accuracyMeters}
+                interactive={false}
+                pathOptions={{
+                  color: '#366A97',
+                  weight: 1.5,
+                  opacity: 0.55,
+                  fillColor: '#00CED1',
+                  fillOpacity: 0.14,
+                }}
+              />
+            )}
+
+          {donorLocation && (
+            <Marker
+              position={[donorLocation.lat, donorLocation.lng]}
+              icon={donorIcon}
+              alt={donorMarkerLabel}
+              title={donorMarkerLabel}
+              zIndexOffset={500}
+            >
+              <Tooltip
+                direction="top"
+                offset={[0, -14]}
+                className="bloodlink-tooltip"
+              >
+                {donorMarkerLabel}
+              </Tooltip>
+              <Popup className="bloodlink-popup">
+                <div className="min-w-[200px] max-w-[260px] space-y-2 p-4 pr-8 text-left">
+                  <SectionLabel tone="secondary">
+                    {donorLocation.source === 'barangay'
+                      ? 'Barangay reference'
+                      : 'Current device location'}
+                  </SectionLabel>
+                  <h3 className="text-sm font-bold leading-snug text-foreground">
+                    {donorMarkerLabel}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted">
+                    {donorLocation.source === 'barangay'
+                      ? 'Approximate center of your selected barangay. Stays on your device.'
+                      : donorLocation.accuracyMeters != null
+                        ? `Estimated accuracy: ~${formatApproxDistance(donorLocation.accuracyMeters)}. Stays on your device.`
+                        : 'Stays on your device.'}
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
+          )}
+
           {DONATION_SITES.map((site) => {
             const isSelected = site.id === selectedSite.id
+            const isNearest = site.id === nearestSiteId
             const palette = TONE_PALETTE[site.tone]
-            const directionsHref = `https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lng}`
+            const directionsHref = buildGoogleMapsDirectionsUrl(
+              { lat: site.lat, lng: site.lng },
+              donorLocation
+                ? { lat: donorLocation.lat, lng: donorLocation.lng }
+                : null,
+            )
 
             return (
               <CircleMarker
@@ -222,12 +406,14 @@ export default function DonorLeafletMap({
                   className="bloodlink-tooltip"
                 >
                   {site.order}. {site.name}
+                  {isNearest ? ' (Nearest)' : ''}
                 </Tooltip>
                 <Popup className="bloodlink-popup">
                   <div className="min-w-[220px] max-w-[270px] space-y-2.5 p-4 pr-8 text-left">
                     <div>
                       <SectionLabel tone={site.tone === 'secondary' ? 'secondary' : 'primary'}>
                         Venue #{site.order} · {site.shortName}
+                        {isNearest ? ' · Nearest' : ''}
                       </SectionLabel>
                       <h3 className="mt-1 text-sm font-bold leading-snug text-foreground">
                         {site.name}

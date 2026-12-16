@@ -42,6 +42,9 @@ export default function PrivacyPage() {
             <p>
               [DPO to finalize] BloodLink collects donor contact details (name, email, phone number, barangay), self-reported blood type, availability, donation history count, optional medical condition disclosure, and submitted blood request details for coordination in Manolo Fortich, Bukidnon.
             </p>
+            <p>
+              [PLACEHOLDER — DPO to finalize] Optional device location on the donor map stays on your device in your browser to show approximate distances to donation venues and is not sent to or stored on BloodLink servers.
+            </p>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
