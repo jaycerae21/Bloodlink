@@ -25,6 +25,6 @@ These controls live in external dashboards or organizational governance and cann
 ## 3. Legal & RA 10173 (Data Privacy Act of 2012)
 
 - [ ] **Appoint a Data Protection Officer (DPO)**: Designate an official DPO and update the contact details on `/privacy` and the landing page footer.
-- [ ] **Finalize Privacy Notice & Terms**: Have your DPO and legal counsel replace the `[PLACEHOLDER]` text in `app/privacy/page.tsx` and `app/terms/page.tsx`, plus confirm eligibility copy ("to be confirmed by the blood bank") in `app/page.tsx`.
+- [ ] **Finalize Privacy Notice & Terms**: Have your DPO and legal counsel replace the `[PLACEHOLDER]` text in `app/privacy/page.tsx` (including the optional donor map location notice), `app/dashboard/DonorMapPanel.tsx` (pre-click location explanation), and `app/terms/page.tsx`, plus confirm eligibility copy ("to be confirmed by the blood bank") in `app/page.tsx`.
 - [ ] **Data Retention & Deletion Policy**: Define retention periods for donor profiles, `blood_requests`, `sms_logs`, and `admin_audit_log`, and establish an SLA for processing `data_requests` (`export` and `deletion`).
 - [ ] **Breach Response Procedure**: Document a 72-hour breach assessment and National Privacy Commission (NPC) / affected-subject notification workflow.
