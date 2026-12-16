@@ -225,6 +225,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
+        role="region"
         aria-label="Notifications"
         className="bloodlink-toast-viewport pointer-events-none fixed right-4 bottom-4 left-4 z-[90] flex max-w-[420px] flex-col gap-2.5 sm:top-5 sm:right-5 sm:bottom-auto sm:left-auto sm:w-[calc(100vw-2.5rem)]"
       >
