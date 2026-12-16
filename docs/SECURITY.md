@@ -16,11 +16,11 @@ These controls live in external dashboards or organizational governance and cann
 ## 2. SMS Gateway & Carrier Controls
 
 - [ ] **Configure Chosen Gateway (`SMS_PROVIDER`)**:
-  - **TextBee (Own Android SIM — Primary)**: Pair `[PLACEHOLDER: coordinator Android phone]` in TextBee, disable OS battery optimization / background sleeping for the TextBee app, keep SIM load / promo active, and set `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`, and `TEXTBEE_WEBHOOK_SECRET`.
+  - **UniSMS (Philippine REST API — Primary)**: Create an account at `https://unismsapi.com` for `[PLACEHOLDER: LGU / Blood Bank organization]`, generate a Secret Key (`sk_...`) under API Keys, top up SMS credits (or configure postpaid cap), optionally register a custom Sender ID (required for Smart, TNT, and Sun; the default testing ID `Unisoft` supports Globe & DITO only), and set `UNISMS_API_KEY` (and optional `UNISMS_SENDER_NAME`, `UNISMS_WEBHOOK_SECRET`).
   - **Semaphore (Hosted PH Fallback)**: Register `[PLACEHOLDER: LGU / Blood Bank organization]` on Semaphore, load credits, submit NTC Sender ID approval (allow ~5 business days), and set `SEMAPHORE_API_KEY` + `SEMAPHORE_SENDER_NAME`.
   - **Twilio (Legacy Optional)**: Upgrade out of Trial mode, enable Philippine (`+63`) Geo-Permissions, and register a Philippine Alphanumeric Sender ID in Twilio Console before enabling `SMS_PROVIDER=twilio`.
-- [ ] **Webhook & Opt-Out Security**: Keep `SUPABASE_SERVICE_ROLE_KEY` server-only (needed only if enabling `/api/webhooks/sms/[provider]`) and verify `TEXTBEE_WEBHOOK_SECRET` is configured so delivery receipts and inbound `STOP` replies are cryptographically authenticated.
-- [ ] **Audit Review**: Periodically review `public.sms_logs` and `public.admin_audit_log` for unusual volume, repeated `device_offline` errors, or unauthorized attempts.
+- [ ] **Webhook & Opt-Out Security**: Keep `SUPABASE_SERVICE_ROLE_KEY` server-only (needed only if enabling `/api/webhooks/sms/[provider]`) and verify `UNISMS_WEBHOOK_SECRET` is configured so delivery receipts (`webhook-secret-key` or signed `webhook-signature`) are authenticated.
+- [ ] **Audit Review**: Periodically review `public.sms_logs` and `public.admin_audit_log` for unusual volume, repeated `insufficient_credit` / `unauthorized` errors, or unauthorized attempts.
 
 ## 3. Legal & RA 10173 (Data Privacy Act of 2012)
 
