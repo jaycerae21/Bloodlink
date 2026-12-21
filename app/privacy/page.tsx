@@ -28,43 +28,41 @@ export default function PrivacyPage() {
                 Privacy Notice
               </h1>
             </div>
-            <Badge variant="pending">PLACEHOLDER — For DPO &amp; Legal Review</Badge>
-          </div>
-
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-            <strong>Notice:</strong> This page contains placeholder text for review and completion by your appointed Data Protection Officer (DPO) and legal counsel under the Philippine Data Privacy Act of 2012 (RA 10173).
+            <Badge variant="available">RA 10173 · Policy v2026-01</Badge>
           </div>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
             <h2 className="text-base font-semibold text-foreground">
-              1. Information We Collect (Placeholder)
+              1. Information We Collect
             </h2>
             <p>
-              [DPO to finalize] BloodLink collects donor and requester contact details (name, email, phone number, barangay), donor self-reported blood type, availability, donation history count, optional medical condition disclosure, uploaded verification documents (donor card for donors, or any valid ID for non-donor requesters), and submitted blood request details for coordination in Manolo Fortich, Bukidnon.
+              BloodLink collects your name, email address, Philippine mobile number, and Manolo Fortich barangay. For registered donors, we also collect self-reported blood type, availability schedule, prior donation count, optional health disclosure notes, and a blood donor card photo. For non-donor requesters, we collect a valid ID photo alongside submitted blood request details for coordination in Manolo Fortich, Bukidnon.
             </p>
             <p>
-              [PLACEHOLDER — DPO to finalize] Valid IDs and donor cards are sensitive personal information stored privately in access-controlled storage with short-lived signed URLs and are never copied, OCR-scanned, or exposed via public URLs.
+              Donor cards and valid IDs are treated as sensitive personal information. They are stripped of EXIF/GPS metadata on upload, stored in private access-controlled storage with short-lived signed URLs, and are never run through OCR, copied, or exposed via public URLs.
             </p>
             <p>
-              [PLACEHOLDER — DPO to finalize] Optional device location on the donor map and request-locations map stays on your device in your browser to show approximate distances to venues or partner facilities and is not sent to or stored on BloodLink servers.
+              Optional device location on the donor and request-location maps remains strictly in your browser memory to calculate approximate straight-line distances to local venues and partner facilities. Coordinates are never sent to, stored on, or logged by BloodLink servers.
             </p>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
             <h2 className="text-base font-semibold text-foreground">
-              2. Purpose &amp; Lawful Basis (Placeholder)
+              2. Purpose &amp; Lawful Basis
             </h2>
             <p>
-              [DPO to finalize] Personal and sensitive personal information is processed only with explicit donor consent for blood donation coordination, hospital request communication, and administrator verification.
+              Personal and sensitive personal information is processed only with your explicit consent under Republic Act No. 10173 (Data Privacy Act of 2012) for community blood donor coordination, identity and donor verification, and hospital blood request communication.
             </p>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
             <h2 className="text-base font-semibold text-foreground">
-              3. Retention, SMS Opt-Out &amp; Data Subject Rights (Placeholder)
+              3. Retention, SMS Opt-Out &amp; Data Subject Rights
             </h2>
             <p>
-              [DPO to finalize] Signed-in donors may opt out of SMS communications or submit a data export or account deletion request directly from their Dashboard Profile tab, or contact the DPO at [insert DPO contact email/address].
+              Signed-in users may opt out of SMS communications or submit a data export or account deletion request directly from their Dashboard Profile tab. For privacy inquiries or coordination assistance, contact the Manolo Fortich Municipal Health Office (MHO) at{' '}
+              <span className="font-medium text-foreground">mho@manolofortich.gov.ph</span> or{' '}
+              <span className="font-mono text-foreground">+63 917 802 4190</span> (New Government Center, Tankulan, Manolo Fortich, Bukidnon).
             </p>
           </section>
         </Card>

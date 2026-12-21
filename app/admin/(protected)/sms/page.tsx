@@ -235,7 +235,7 @@ export default async function AdminSmsPage({
                 <li>
                   <strong className="text-foreground">UniSMS (Primary — Philippine REST API):</strong>{' '}
                   Create an account at <span className="font-mono text-foreground">unismsapi.com</span> for{' '}
-                  <span className="italic">[PLACEHOLDER: blood bank/LGU]</span>, generate a Secret Key (<code className="font-mono text-foreground">sk_...</code>) under API Keys, top up credits, and set <code className="font-mono text-foreground">SMS_PROVIDER=unisms</code> and <code className="font-mono text-foreground">UNISMS_API_KEY</code>.
+                  <span className="font-medium text-foreground">Manolo Fortich BloodLink / MHO</span>, generate a Secret Key (<code className="font-mono text-foreground">sk_...</code>) under API Keys, top up credits, and set <code className="font-mono text-foreground">SMS_PROVIDER=unisms</code> and <code className="font-mono text-foreground">UNISMS_API_KEY</code>.
                 </li>
                 <li>
                   <strong className="text-foreground">Sender ID (Optional):</strong>{' '}
