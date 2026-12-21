@@ -96,7 +96,7 @@ export function AuthBrandPanel({
       </div>
 
       {/* Row 3: Content Row (below artwork, directly on solid #AA1E21, no eyebrow, no box) */}
-      <div className="max-w-[36ch] text-left">
+      <div key={mode} className="max-w-[36ch] animate-fade-up text-left">
         <h1 className="text-[clamp(1.5rem,2.15vw,2.125rem)] font-bold leading-[1.14] tracking-tight text-white [text-wrap:balance]">
           {copy.heading}
         </h1>
