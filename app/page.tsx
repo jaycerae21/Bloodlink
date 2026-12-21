@@ -19,7 +19,7 @@ import { BloodTypeGuideCard } from '@/components/landing/BloodTypeGuideCard'
 import { HeroBento } from '@/components/landing/HeroBento'
 import { HowItWorksSequence } from '@/components/landing/HowItWorksSection'
 import {
-  CONTACT_PLACEHOLDER,
+  COORDINATOR_CONTACT,
   ELIGIBILITY_ITEMS,
   ELIGIBILITY_NOTICE,
   EMERGENCY_NOTICE_TEXT,
@@ -416,7 +416,7 @@ export default async function Home() {
                 Community blood donor registration, card verification, and hospital request coordination across Manolo Fortich&apos;s {barangays.length} barangays.
               </p>
               <p className="text-xs text-white/85">
-                Contact: {CONTACT_PLACEHOLDER}
+                Contact: {COORDINATOR_CONTACT}
               </p>
             </div>
 

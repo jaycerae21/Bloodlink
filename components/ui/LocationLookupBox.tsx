@@ -294,7 +294,7 @@ export function LocationLookupBox({
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <SectionLabel tone="secondary">{sectionLabel}</SectionLabel>
-            <Badge variant="pending">PLACEHOLDER — DPO/Legal Review</Badge>
+            <Badge variant="neutral">Device-only</Badge>
           </div>
           <p className="text-xs leading-relaxed text-muted text-pretty">
             <strong className="font-semibold text-foreground">{promptLead}</strong>{' '}

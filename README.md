@@ -48,7 +48,7 @@ To design and implement a secure, mobile-responsive blood donor verification and
 - **Verification Scope:** Admins inspect uploaded donor card photos visually via short-lived signed URLs; no automated OCR or government ID API verification is built.
 - **Medical Eligibility Delimitation:** Self-reported blood types and medical condition disclosures are used strictly for donor coordination; final medical screening and blood typing remain the responsibility of hospital/blood bank staff.
 - **Inventory & Dispatch:** `blood_inventory` and `blood_assignments` tables with admin-only RLS policies exist at the database layer (`0002`), while dedicated inventory/cross-matching UI CRUD screens are not yet built (see Section 15).
-- **Legal Notices:** Text in `/privacy`, `/terms`, landing eligibility criteria, and upload privacy notices contains `[PLACEHOLDER]` copy pending final Data Protection Officer (DPO) and legal counsel sign-off.
+- **Legal Notices:** Text in `/privacy`, `/terms`, landing eligibility criteria, and upload privacy notices reflects RA 10173 and Philippine DOH / Red Cross baseline standards and should be reviewed by your appointed Data Protection Officer (DPO) and legal counsel prior to official municipal deployment.
 
 ---
 
@@ -71,7 +71,7 @@ To design and implement a secure, mobile-responsive blood donor verification and
 - **Registration & Onboarding (`/signup?type=non-donor`, `/signup/non-donor`, `/onboarding`):**
   - Registers with name, contact number, barangay, email, and password (`signup_role = 'non_donor'`, whitelisted strictly in `handle_new_user()`).
   - **Step 1 of 2:** Confirms contact details and mandatory RA 10173 consent (excludes donor-only blood type, availability, donation-history, and medical-condition questions).
-  - **Step 2 of 2 (Valid ID Verification):** Uploads **any valid ID** (no specific ID type required; optional ID number, issue date, expiry date) into the same private `donor-cards` bucket (`document_type = 'valid_id'`), with EXIF stripping, magic-byte checks, and `[PLACEHOLDER]` DPO privacy notice.
+  - **Step 2 of 2 (Valid ID Verification):** Uploads **any valid ID** (no specific ID type required; optional ID number, issue date, expiry date) into the same private `donor-cards` bucket (`document_type = 'valid_id'`), with EXIF stripping, magic-byte checks, and RA 10173 privacy notice.
 - **Requester Dashboard (`/dashboard`, `NonDonorDashboard`):**
   - **Overview:** Verification banner (`pending`, `rejected`, `expired`, `expiring_soon`), Verification Status card, Request Blood shortcut, My Requests counter, Where to Request map preview, and Profile summary (no donor-only availability, blood type, or donation history cards).
   - **Profile (`?tab=profile`):** Valid ID preview (signed URL), replace/remove controls, account summary, request-status SMS opt-out toggle, and RA 10173 data export/deletion requests.
@@ -436,8 +436,8 @@ cp .env.example .env.local
 | `REQUIRE_VERIFIED_DONOR_CARD` | No | `true` | Blocks blood requests until approved & non-expired; set `false` to allow any uploaded pending/approved non-expired card |
 | `ADMIN_MFA_REQUIRED` | No | `false` | Set `true` to enforce `aal2` TOTP verification on `/admin/*` once admins enroll at `/admin/mfa` |
 | `SMS_PROVIDER` | No | `unisms` | Active SMS driver (`unisms \| semaphore \| twilio \| fake`). Switch providers cleanly via this single variable. |
-| `UNISMS_API_KEY` | No | — | Secret Key (`sk_...`) from `[PLACEHOLDER: UniSMS dashboard -> API Keys]` when `SMS_PROVIDER=unisms` |
-| `UNISMS_SENDER_NAME` | No | — | Optional registered custom Sender ID (`[PLACEHOLDER: Sender ID]`, required for Smart/TNT/Sun; defaults to UniSMS testing ID `Unisoft` for Globe/DITO only) |
+| `UNISMS_API_KEY` | No | — | Secret Key (`sk_...`) from your UniSMS dashboard (API Keys) when `SMS_PROVIDER=unisms` |
+| `UNISMS_SENDER_NAME` | No | — | Optional registered custom Sender ID (required for Smart/TNT/Sun; defaults to UniSMS testing ID `Unisoft` for Globe/DITO only) |
 | `UNISMS_API_BASE_URL` | No | `https://unismsapi.com` | Optional UniSMS base URL override |
 | `UNISMS_WEBHOOK_SECRET` | No | — | Webhook secret (`webhook-secret-key` / `webhook-signature`) for `/api/webhooks/sms/unisms` delivery status updates |
 | `SEMAPHORE_API_KEY` | No | — | API key from Semaphore (`SMS_PROVIDER=semaphore`) |
@@ -446,10 +446,10 @@ cp .env.example .env.local
 
 ### Switching Providers & UniSMS Setup
 - **Primary Philippine SMS API (UniSMS — 4 Steps):**
-  1. Create an account at `https://unismsapi.com` for `[PLACEHOLDER: Blood Bank / LGU organization]`.
+  1. Create an account at `https://unismsapi.com` for your Manolo Fortich MHO / Blood Bank organization.
   2. Open **API Keys** in the UniSMS dashboard and generate a Secret Key (`sk_...`); set `SMS_PROVIDER=unisms` and `UNISMS_API_KEY=sk_...` in `.env.local` (and Vercel).
   3. Top up prepaid SMS credits (or configure postpaid billing/monthly cap) in the UniSMS dashboard, then verify account status and balance on `/admin/sms` via **Check connection** (`GET /api/account`).
-  4. *(Optional Sender ID & Webhooks)* Register a custom Sender ID (`[PLACEHOLDER: registered Sender ID]`) and set `UNISMS_SENDER_NAME` for Smart/TNT/Sun delivery (leaving it unset uses UniSMS's default testing ID `Unisoft`, which delivers to Globe and DITO only). Optionally configure a webhook pointing to `https://[PLACEHOLDER: your-domain]/api/webhooks/sms/unisms` with `UNISMS_WEBHOOK_SECRET` (or use **Refresh status** on `/admin/sms` to query `GET /api/sms/:reference_id`).
+  4. *(Optional Sender ID & Webhooks)* Register a custom Sender ID and set `UNISMS_SENDER_NAME` for Smart/TNT/Sun delivery (leaving it unset uses UniSMS's default testing ID `Unisoft`, which delivers to Globe and DITO only). Optionally configure a webhook pointing to `https://<your-domain>/api/webhooks/sms/unisms` with `UNISMS_WEBHOOK_SECRET` (or use **Refresh status** on `/admin/sms` to query `GET /api/sms/:reference_id`).
 - **Switch to Hosted PH Fallback (Semaphore):** Set `SMS_PROVIDER=semaphore` and `SEMAPHORE_API_KEY` (no code changes needed).
 - **Local Dev / CI Safe Mode:** Set `SMS_PROVIDER=fake` to inspect payloads cleanly without network transmission.
 
@@ -515,7 +515,7 @@ BloodLink builds cleanly for standard Node.js hosting (`npm run build && npm run
 Before launch, complete the manual dashboard and governance items listed in [docs/SECURITY.md](file:///C:/bloodlink/Bloodlink/docs/SECURITY.md):
 - Enable email confirmation, strong password policies, leaked-password checks, Auth rate limits, CAPTCHA (Turnstile/hCaptcha), and automated backups in Supabase Dashboard.
 - Register or configure your active SMS gateway (`SMS_PROVIDER=unisms` API key, credits, and optional registered Sender ID, or `semaphore` Sender ID approval) per `docs/SECURITY.md`.
-- Appoint a DPO, replace `[PLACEHOLDER]` legal text in `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/page.tsx`, and `app/dashboard/DonorCardSection.tsx`, and confirm `app/donation-sites.ts` coordinates on site.
+- Appoint/confirm a DPO and complete legal review of `app/privacy/page.tsx`, `app/terms/page.tsx`, `components/landing/landing-content.ts`, and `app/dashboard/DonorCardSection.tsx`, plus confirm `app/donation-sites.ts` and `app/request-locations.ts` coordinates on site.
 
 ---
 

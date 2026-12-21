@@ -28,11 +28,7 @@ export default function TermsPage() {
                 Terms of Use
               </h1>
             </div>
-            <Badge variant="pending">PLACEHOLDER — For Legal Review</Badge>
-          </div>
-
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-            <strong>Notice:</strong> This page contains placeholder terms for review and completion by your organization&apos;s legal counsel before production launch.
+            <Badge variant="neutral">Manolo Fortich BloodLink</Badge>
           </div>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
@@ -40,25 +36,25 @@ export default function TermsPage() {
               1. Coordination Platform Only (Not an Emergency Service)
             </h2>
             <p>
-              This platform coordinates donors and requests. It is not an emergency service. In an emergency, go to the nearest hospital or call 911.
+              This platform coordinates donors and blood requests. It is not an emergency dispatch service. In an emergency, go directly to the nearest hospital or call 911.
             </p>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
             <h2 className="text-base font-semibold text-foreground">
-              2. Medical Screening &amp; Eligibility (Placeholder)
+              2. Medical Screening &amp; Eligibility
             </h2>
             <p>
-              [Blood bank / legal counsel to finalize] Self-reported blood types and health notes are used for preliminary coordination only. Final donor eligibility and blood typing must be confirmed by qualified medical staff at the blood bank or hospital.
+              Self-reported blood types, availability schedules, and optional health notes are used for preliminary coordination only. Final donor eligibility, physical examination, hemoglobin testing, and blood typing are always performed by qualified medical staff at the blood bank or partner hospital.
             </p>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-muted">
             <h2 className="text-base font-semibold text-foreground">
-              3. Acceptable Use (Placeholder)
+              3. Verification &amp; Acceptable Use
             </h2>
             <p>
-              [Legal counsel to finalize] Users must provide accurate information and refrain from submitting false, duplicate, or abusive blood requests. Accounts violating these terms may be deferred or restricted.
+              Users must provide accurate registration details and upload genuine verification documents (a blood donor card for donors, or a valid ID for non-donor requesters). Submitting false, duplicate, or abusive blood requests is prohibited and may result in account deferral or restriction.
             </p>
           </section>
         </Card>

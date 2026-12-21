@@ -209,11 +209,11 @@ export function DonorCardSection({
         />
       </div>
 
-      {/* Consent Notice (PLACEHOLDER wording for DPO/lawyer review) */}
+      {/* Upload Privacy Notice */}
       <div className="rounded-lg border border-border bg-background p-3.5 text-xs text-muted">
         <p className="inline-flex items-center gap-1.5 font-semibold text-foreground">
           <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-          <span>Privacy notice (PLACEHOLDER for DPO/legal review)</span>
+          <span>Privacy notice</span>
         </p>
         <p className="mt-1 leading-relaxed">
           {isValidId
