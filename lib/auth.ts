@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { redirect } from 'next/navigation'
-import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
+import { isRequesterMemberRole, UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 import {
   resolveAccountContext,
   type AccountSessionContext,
@@ -56,8 +56,8 @@ export async function requireUser() {
 }
 
 /**
- * Requires an authenticated donor who has completed Onboarding Step 1 (RA 10173 consent),
- * without yet requiring Step 2 (donor card upload). Used by Onboarding Step 2 & card upload.
+ * Requires an authenticated donor or non_donor who has completed Onboarding Step 1 (RA 10173 consent),
+ * without yet requiring Step 2 (donor card or valid ID upload). Used by Onboarding Step 2 & upload routes.
  */
 export async function requireConsentedUser() {
   const ctx = await getSessionContext({ checkMfa: true })
@@ -66,7 +66,7 @@ export async function requireConsentedUser() {
     redirect(ctx.destination ?? '/admin')
   }
 
-  if (ctx.role === null || !ctx.profile) {
+  if (!isRequesterMemberRole(ctx.role) || !ctx.profile) {
     redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
   }
 
@@ -78,14 +78,19 @@ export async function requireConsentedUser() {
     supabase: ctx.supabase,
     user: ctx.user,
     profile: ctx.profile,
+    role: ctx.role,
     consentRecord: ctx.consentRecord,
     activeCard: ctx.activeCard,
     verification: ctx.verification,
   }
 }
 
-export async function requireConsentedDonor() {
-  const { supabase, user, profile, consentRecord, activeCard, verification } =
+/**
+ * Requires an authenticated, consented member (donor or non_donor) who has also completed Step 2
+ * (or has an active donor grace window). Used by /dashboard and shared member actions (e.g. blood requests).
+ */
+export async function requireConsentedMember() {
+  const { supabase, user, profile, role, consentRecord, activeCard, verification } =
     await requireConsentedUser()
 
   if (!verification.hasActiveCard && !verification.isGraceActive) {
@@ -96,10 +101,34 @@ export async function requireConsentedDonor() {
     supabase,
     user,
     profile,
+    role,
     consentRecord,
     activeCard,
     verification,
   }
+}
+
+/**
+ * Requires specifically role === 'donor' (blocks non_donor and admin) with consent and Step 2 complete.
+ * Used for donor-only actions (availability, donor-only queries).
+ */
+export async function requireConsentedDonor() {
+  const member = await requireConsentedMember()
+  if (member.role !== 'donor') {
+    redirect('/dashboard?error=' + encodeURIComponent('This action is available to registered blood donors only.'))
+  }
+  return member
+}
+
+/**
+ * Requires specifically role === 'non_donor' (blocks donor and admin) with consent and Step 2 complete.
+ */
+export async function requireConsentedNonDonor() {
+  const member = await requireConsentedMember()
+  if (member.role !== 'non_donor') {
+    redirect('/dashboard?error=' + encodeURIComponent('This section is available to non-donor requester accounts only.'))
+  }
+  return member
 }
 
 export async function requireAdmin(options?: { skipMfaCheck?: boolean }) {

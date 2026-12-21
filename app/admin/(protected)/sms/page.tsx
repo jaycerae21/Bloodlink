@@ -1,5 +1,5 @@
 import { MessageSquare } from 'lucide-react'
-import SmsComposer from '@/app/admin/(protected)/sms/SmsComposer'
+import SmsComposer, { type SmsRecipientDonor } from '@/app/admin/(protected)/sms/SmsComposer'
 import SmsHealthCheckCard from '@/app/admin/(protected)/sms/SmsHealthCheckCard'
 import { refreshSmsDeliveryStatus } from '@/app/auth/actions'
 import { AlertBanner } from '@/components/ui/AlertBanner'
@@ -12,9 +12,14 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { requireAdmin } from '@/lib/auth'
-import { SMS_ADMIN_RATE_LIMIT_PER_HOUR, SMS_MAX_RECIPIENTS_PER_SEND } from '@/lib/constants'
+import {
+  CONSENT_POLICY_VERSION,
+  SMS_ADMIN_RATE_LIMIT_PER_HOUR,
+  SMS_MAX_RECIPIENTS_PER_SEND,
+} from '@/lib/constants'
 import { formatManilaTime } from '@/lib/date'
 import { getDonorVerification, type DonorCardDbStatus } from '@/lib/donor-cards'
+import { normalizeSmsPhoneNumber } from '@/lib/phone'
 import {
   fetchRecentSmsLogs,
   getSmsProviderMetadata,
@@ -31,32 +36,31 @@ export default async function AdminSmsPage({
   const envStatus = validateSmsProviderEnv()
   const providerMeta = getSmsProviderMetadata(envStatus.providerId)
 
-  const [{ data: donors, error }, { data: cardRows }, recentLogs] =
+  const [{ data: donors, error }, { data: cardRows }, { data: consentRows }, recentLogs] =
     await Promise.all([
       supabase
         .from('profiles')
         .select(
-          'id, full_name, contact_number, barangay, blood_type, sms_opt_out, verification_status, verification_grace_until',
+          'id, full_name, contact_number, barangay, blood_type, consent, sms_opt_out, verification_status, verification_grace_until',
         )
         .eq('role', 'donor')
-        .eq('consent', true)
-        .not('contact_number', 'is', null)
         .order('full_name'),
       supabase
         .from('donor_card_status_summary')
         .select('donor_id, status, expires_on, verified_until'),
+      supabase
+        .from('consent_records')
+        .select('user_id')
+        .eq('policy_version', CONSENT_POLICY_VERSION),
       fetchRecentSmsLogs(supabase, { limit: 10 }),
     ])
 
   const cardByDonor = new Map(
     (cardRows ?? []).map((row) => [row.donor_id as string, row]),
   )
+  const consentedSet = new Set((consentRows ?? []).map((row) => row.user_id as string))
 
-  const allWithNumbers = (donors ?? []).filter((donor) => donor.contact_number?.trim())
-  const activeSmsCandidates = allWithNumbers.filter((donor) => !donor.sms_opt_out)
-  const optedOutCount = allWithNumbers.length - activeSmsCandidates.length
-
-  const smsDonors = activeSmsCandidates.filter((donor) => {
+  const allDonors: SmsRecipientDonor[] = (donors ?? []).map((donor) => {
     const cardRow = cardByDonor.get(donor.id)
     const verification = getDonorVerification(
       donor,
@@ -68,9 +72,39 @@ export default async function AdminSmsPage({
           }
         : null,
     )
-    return verification.isVerified
+
+    const hasValidNumber = Boolean(
+      donor.contact_number?.trim() && normalizeSmsPhoneNumber(donor.contact_number),
+    )
+    const hasConsent = Boolean(donor.consent && consentedSet.has(donor.id))
+
+    let ineligibleReason: SmsRecipientDonor['ineligibleReason'] = null
+    if (!hasConsent) {
+      ineligibleReason = 'no_consent'
+    } else if (donor.sms_opt_out) {
+      ineligibleReason = 'opted_out'
+    } else if (!hasValidNumber) {
+      ineligibleReason = 'no_number'
+    } else if (verification.status === 'expired') {
+      ineligibleReason = 'expired'
+    } else if (!verification.isVerified) {
+      ineligibleReason = 'not_verified'
+    }
+
+    return {
+      id: donor.id,
+      full_name: donor.full_name ?? null,
+      contact_number: donor.contact_number ?? null,
+      barangay: donor.barangay ?? null,
+      blood_type: donor.blood_type ?? null,
+      eligible: ineligibleReason === null,
+      ineligibleReason,
+    }
   })
-  const unverifiedExcludedCount = activeSmsCandidates.length - smsDonors.length
+
+  const eligibleCount = allDonors.filter((d) => d.eligible).length
+  const optedOutCount = allDonors.filter((d) => d.ineligibleReason === 'opted_out').length
+  const excludedCount = allDonors.length - eligibleCount
 
   return (
     <section className="space-y-6">
@@ -81,11 +115,9 @@ export default async function AdminSmsPage({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="neutral">{providerMeta.label}</Badge>
-            <Badge variant="available">{smsDonors.length} verified eligible</Badge>
-            {unverifiedExcludedCount > 0 && (
-              <Badge variant="neutral">
-                {unverifiedExcludedCount} unverified/expired excluded
-              </Badge>
+            <Badge variant="available">{eligibleCount} verified eligible</Badge>
+            {excludedCount > 0 && (
+              <Badge variant="neutral">{excludedCount} excluded (ineligible)</Badge>
             )}
             {optedOutCount > 0 && (
               <Badge variant="neutral">{optedOutCount} opted out</Badge>
@@ -134,11 +166,11 @@ export default async function AdminSmsPage({
         <AlertBanner variant="error">
           Could not load donors: {error.message}
         </AlertBanner>
-      ) : smsDonors.length ? (
+      ) : allDonors.length > 0 ? (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <SmsComposer
-              donors={smsDonors}
+              donors={allDonors}
               selectedDonorId={params.donor}
               providerLabel={providerMeta.label}
             />
@@ -224,8 +256,8 @@ export default async function AdminSmsPage({
       ) : (
         <EmptyState
           icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-          title="No verified consented donors available for SMS"
-          description="Only consented donors with an approved, non-expired donor card and a saved mobile number can receive SMS outreach."
+          title="No donors registered yet"
+          description="Registered donors will appear here once they complete onboarding."
         />
       )}
     </section>

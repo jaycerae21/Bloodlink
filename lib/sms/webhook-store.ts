@@ -76,7 +76,7 @@ export async function applySmsWebhookEvent(
       .from('profiles')
       .update({ sms_opt_out: true })
       .in('contact_number', candidates)
-      .eq('role', 'donor')
+      .in('role', ['donor', 'non_donor'])
 
     if (error) {
       console.error('[sms-webhook] Failed to process inbound STOP opt-out:', error.message)

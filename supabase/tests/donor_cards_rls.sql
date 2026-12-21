@@ -9,8 +9,10 @@ declare
   donor_a_id uuid := '44444444-4444-4444-8444-444444444444';
   donor_b_id uuid := '55555555-5555-4555-8555-555555555555';
   admin_id   uuid := '66666666-6666-4666-8666-666666666666';
+  non_donor_id uuid := '88888888-8888-4888-8888-888888888888';
   card_a_id  uuid;
   card_b_id  uuid;
+  nd_card_id uuid;
   row_count  integer;
   blocked    boolean;
 begin
@@ -18,7 +20,8 @@ begin
   values
     (donor_a_id, 'card_a@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Donor A"}'::jsonb, 'authenticated', 'authenticated', now(), now()),
     (donor_b_id, 'card_b@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Donor B"}'::jsonb, 'authenticated', 'authenticated', now(), now()),
-    (admin_id,   'card_admin@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Admin"}'::jsonb, 'authenticated', 'authenticated', now(), now());
+    (admin_id,   'card_admin@test.local', 'hash', now(), '{}'::jsonb, '{"full_name":"Card Admin"}'::jsonb, 'authenticated', 'authenticated', now(), now()),
+    (non_donor_id, 'nd_id@test.local', 'hash', now(), '{}'::jsonb, '{"signup_role":"non_donor","full_name":"Non Donor ID"}'::jsonb, 'authenticated', 'authenticated', now(), now());
 
   update public.profiles set role = 'admin', verification_status = 'approved' where id = admin_id;
 
@@ -181,6 +184,49 @@ begin
   where id = donor_a_id and verification_status = 'unverified';
   if row_count <> 1 then
     raise exception 'TEST FAILED: Deleting card did not reset profile verification_status to unverified';
+  end if;
+
+  -- Non-donor valid ID isolation & review_donor_card() sync
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', non_donor_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  insert into public.donor_cards (donor_id, storage_path, card_number)
+  values (non_donor_id, non_donor_id::text || '/valid-id.webp', 'ID-555')
+  returning id into nd_card_id;
+
+  select count(*) into row_count
+  from public.donor_cards dc
+  join public.profiles p on p.id = dc.donor_id
+  where dc.id = nd_card_id
+    and dc.document_type = 'valid_id'
+    and p.verification_status = 'pending';
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: Non-donor ID upload did not force document_type=valid_id and pending status';
+  end if;
+
+  select count(*) into row_count from public.donor_cards where id = card_b_id;
+  if row_count <> 0 then
+    raise exception 'TEST FAILED: Non-donor could read Donor B donor_cards row';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object(
+    'sub', admin_id::text,
+    'role', 'authenticated'
+  )::text, true);
+
+  perform public.review_donor_card(non_donor_id, nd_card_id, 'approved', null, null, null, false);
+
+  select count(*) into row_count
+  from public.profiles p
+  join public.donor_cards dc on dc.donor_id = p.id
+  where p.id = non_donor_id
+    and p.verification_status = 'approved'
+    and dc.id = nd_card_id
+    and dc.status = 'approved';
+  if row_count <> 1 then
+    raise exception 'TEST FAILED: review_donor_card() did not atomically approve non-donor valid ID';
   end if;
 
   raise notice 'ALL DONOR CARD RLS, RPC & STORAGE TESTS PASSED.';

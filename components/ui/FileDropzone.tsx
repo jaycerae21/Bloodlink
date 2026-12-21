@@ -69,6 +69,8 @@ type FileDropzoneProps = {
   onFileChange: (file: File | null) => void
   disabled?: boolean
   label?: string
+  dropPrompt?: string
+  previewAlt?: string
 }
 
 export function FileDropzone({
@@ -76,6 +78,8 @@ export function FileDropzone({
   onFileChange,
   disabled = false,
   label = 'Donor card image',
+  dropPrompt = 'Drag and drop your donor card photo here',
+  previewAlt = 'Selected donor card preview',
 }: FileDropzoneProps) {
   const inputId = useId()
   const cameraInputId = useId()
@@ -204,9 +208,7 @@ export function FileDropzone({
 
           <div className="space-y-1">
             <p className="text-sm font-semibold text-foreground">
-              {compressing
-                ? 'Optimizing photo...'
-                : 'Drag and drop your donor card photo here'}
+              {compressing ? 'Optimizing photo...' : dropPrompt}
             </p>
             <p className="text-xs text-muted">
               JPEG, PNG, or WebP up to 5 MB. Metadata and GPS tags are stripped on save.
@@ -243,7 +245,7 @@ export function FileDropzone({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
-                alt="Selected donor card preview"
+                alt={previewAlt}
                 className="h-full w-full object-contain"
               />
             </div>

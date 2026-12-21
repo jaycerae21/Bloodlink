@@ -28,15 +28,15 @@ export async function GET(request: NextRequest) {
       supabase
         .from('profiles')
         .select(
-          'id, full_name, email, contact_number, barangay, blood_type, availability, verification_status, verification_grace_until, donor_status',
+          'id, role, full_name, email, contact_number, barangay, blood_type, availability, verification_status, verification_grace_until, donor_status',
         )
         .eq('id', donorId)
-        .eq('role', 'donor')
+        .in('role', ['donor', 'non_donor'])
         .maybeSingle(),
       supabase
         .from('donor_cards')
         .select(
-          'id, donor_id, storage_path, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
+          'id, donor_id, document_type, storage_path, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
         )
         .eq('donor_id', donorId)
         .is('superseded_at', null)

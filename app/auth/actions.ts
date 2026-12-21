@@ -6,6 +6,7 @@ import {
   getSessionContext,
   requireAdmin,
   requireConsentedDonor,
+  requireConsentedMember,
   requireConsentedUser,
 } from '@/lib/auth'
 import {
@@ -13,6 +14,7 @@ import {
   DONOR_CARD_BUCKET,
   MAX_DAILY_REQUESTS,
   MAX_OPEN_PENDING_REQUESTS,
+  SMS_MAX_RECIPIENTS_PER_SEND,
 } from '@/lib/constants'
 import {
   evaluateRequestEligibility,
@@ -20,13 +22,15 @@ import {
   isVerifiedDonorCardRequired,
 } from '@/lib/donor-cards'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
-import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
+import { isRequesterMemberRole, UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 import { resolveAccountContext } from '@/lib/session'
 import {
   checkSmsProviderHealth,
   dispatchAdminDonorSms,
   dispatchRequestStatusSms,
   reconcileUniSmsLogStatus,
+  resolveMatchingEligibleDonorIds,
+  type BulkSmsDispatchSkippedDetail,
 } from '@/lib/sms'
 import type { SmsHealthCheckResult } from '@/lib/sms/types'
 import {
@@ -36,6 +40,7 @@ import {
   donorCardReviewSchema,
   donorStatusSchema,
   loginSchema,
+  nonDonorOnboardingSchema,
   onboardingSchema,
   requestStatusSchema,
   sendSmsSchema,
@@ -48,34 +53,34 @@ function firstZodError(issues: { message: string }[], fallback: string): string 
   return issues[0]?.message ?? fallback
 }
 
-function redirectToSms(donorId: string, key: 'error' | 'sent', value: string): never {
-  const params = new URLSearchParams()
-  if (donorId) params.set('donor', donorId)
-  params.set(key, value)
-  redirect(`/admin/sms?${params.toString()}`)
-}
-
 export async function signup(formData: FormData) {
+  const rawAccountType = String(formData.get('account_type') ?? 'donor').trim()
+  const signupErrorPath = rawAccountType === 'non_donor' ? '/signup?type=non-donor' : '/signup'
+
   const parsed = signupSchema.safeParse({
     email: formData.get('email'),
     password: formData.get('password'),
     full_name: formData.get('full_name'),
     contact_number: formData.get('contact_number'),
     barangay: formData.get('barangay'),
+    account_type: rawAccountType === 'non_donor' ? 'non_donor' : 'donor',
   })
 
   if (!parsed.success) {
+    const errSeparator = signupErrorPath.includes('?') ? '&' : '?'
     redirect(
-      `/signup?error=${encodeURIComponent(
+      `${signupErrorPath}${errSeparator}error=${encodeURIComponent(
         firstZodError(parsed.error.issues, 'Please check your registration details.'),
       )}`,
     )
   }
 
   const supabase = await createClient()
-  const { email, password, full_name, contact_number, barangay } = parsed.data
+  const { email, password, full_name, contact_number, barangay, account_type } = parsed.data
 
-  // Never pass a role from client input; the database trigger forces role = 'donor'.
+  // Whitelist signup role strictly to 'donor' or 'non_donor'; the DB trigger rejects/defaults anything else (never 'admin').
+  const assignedRole = account_type === 'non_donor' ? 'non_donor' : 'donor'
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -84,6 +89,7 @@ export async function signup(formData: FormData) {
         full_name,
         contact_number,
         barangay,
+        signup_role: assignedRole,
       },
     },
   })
@@ -95,8 +101,9 @@ export async function signup(formData: FormData) {
       status: error.status ?? null,
       message: error.message,
     })
+    const errSeparator = signupErrorPath.includes('?') ? '&' : '?'
     redirect(
-      `/signup?error=${encodeURIComponent(
+      `${signupErrorPath}${errSeparator}error=${encodeURIComponent(
         'Could not create your account. Please verify your details or try logging in.',
       )}`,
     )
@@ -129,14 +136,14 @@ export async function signup(formData: FormData) {
         full_name,
         contact_number,
         barangay,
-        role: 'donor',
+        role: assignedRole,
         consent: false,
         verification_status: 'unverified',
         donor_status: 'active',
       })
 
       if (insertProfileError && insertProfileError.code !== '23505') {
-        console.error('[signup] Fallback donor profile insert failed', {
+        console.error('[signup] Fallback member profile insert failed', {
           step: 'signup_profile_insert',
           userId: data.user.id,
           code: insertProfileError.code ?? null,
@@ -237,7 +244,7 @@ export async function completeOnboarding(
     redirect(ctx.destination ?? '/admin')
   }
 
-  if (ctx.role !== 'donor' || !ctx.profile) {
+  if (!isRequesterMemberRole(ctx.role) || !ctx.profile) {
     console.error('[completeOnboarding] Account role could not be determined', {
       step: 'auth',
       userId: ctx.user.id,
@@ -246,58 +253,92 @@ export async function completeOnboarding(
     redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
   }
 
-  const { supabase, user, profile } = ctx
-
-  const parsed = onboardingSchema.safeParse({
-    full_name: formData.get('full_name'),
-    contact_number: formData.get('contact_number'),
-    barangay: formData.get('barangay'),
-    blood_type: formData.get('blood_type'),
-    availability: formData.get('availability'),
-    previous_donation_count: String(formData.get('previous_donation_count') ?? '').trim(),
-    medical_condition_status: formData.get('medical_condition_status'),
-    medical_condition_details: formData.get('medical_condition_details') ?? '',
-    consent: formData.get('consent'),
-  })
-
-  if (!parsed.success) {
+  const { supabase, user, profile, role } = ctx
+  const rawConsent = formData.get('consent')
+  if (rawConsent !== 'on') {
     return {
       ok: false,
       step: 'validation',
-      error: firstZodError(parsed.error.issues, 'Please review your onboarding details.'),
+      error: 'Please accept the terms/RA to continue',
     }
   }
 
-  const {
-    full_name,
-    contact_number,
-    barangay,
-    blood_type,
-    availability,
-    previous_donation_count,
-    medical_condition_status,
-    medical_condition_details,
-  } = parsed.data
+  let allowedProfileFields: Record<string, unknown>
 
-  // Never touch role, consent, verification_status, or donor_status; restrict update strictly to donor-owned profile fields.
-  const allowedProfileFields = {
-    email: user.email ?? null,
-    full_name,
-    contact_number,
-    barangay,
-    blood_type,
-    availability,
-    previous_donation_count,
-    medical_condition_status,
-    medical_condition_details:
-      medical_condition_status === 'yes' ? medical_condition_details || null : null,
+  if (role === 'non_donor') {
+    const parsed = nonDonorOnboardingSchema.safeParse({
+      full_name: formData.get('full_name'),
+      contact_number: formData.get('contact_number'),
+      barangay: formData.get('barangay'),
+      consent: rawConsent,
+    })
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        step: 'validation',
+        error: firstZodError(parsed.error.issues, 'Please review your onboarding details.'),
+      }
+    }
+
+    allowedProfileFields = {
+      email: user.email ?? null,
+      full_name: parsed.data.full_name,
+      contact_number: parsed.data.contact_number,
+      barangay: parsed.data.barangay,
+    }
+  } else {
+    const parsed = onboardingSchema.safeParse({
+      full_name: formData.get('full_name'),
+      contact_number: formData.get('contact_number'),
+      barangay: formData.get('barangay'),
+      blood_type: formData.get('blood_type'),
+      availability: formData.get('availability'),
+      previous_donation_count: String(formData.get('previous_donation_count') ?? '').trim(),
+      medical_condition_status: formData.get('medical_condition_status'),
+      medical_condition_details: formData.get('medical_condition_details') ?? '',
+      consent: rawConsent,
+    })
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        step: 'validation',
+        error: firstZodError(parsed.error.issues, 'Please review your onboarding details.'),
+      }
+    }
+
+    const {
+      full_name,
+      contact_number,
+      barangay,
+      blood_type,
+      availability,
+      previous_donation_count,
+      medical_condition_status,
+      medical_condition_details,
+    } = parsed.data
+
+    // Never touch role, consent, verification_status, or donor_status; restrict update strictly to donor-owned profile fields.
+    allowedProfileFields = {
+      email: user.email ?? null,
+      full_name,
+      contact_number,
+      barangay,
+      blood_type,
+      availability,
+      previous_donation_count,
+      medical_condition_status,
+      medical_condition_details:
+        medical_condition_status === 'yes' ? medical_condition_details || null : null,
+    }
   }
 
   const { data: updatedProfile, error: profileError } = await supabase
     .from('profiles')
     .update(allowedProfileFields)
     .eq('id', user.id)
-    .eq('role', 'donor')
+    .eq('role', role)
     .select('id')
     .maybeSingle()
 
@@ -308,7 +349,7 @@ export async function completeOnboarding(
       code: profileError?.code ?? 'NO_ROW_UPDATED',
       message:
         profileError?.message ??
-        'No matching donor profile row found to update.',
+        'No matching profile row found to update.',
       details: profileError?.details ?? null,
       hint: profileError?.hint ?? null,
     })
@@ -367,7 +408,7 @@ export async function completeOnboarding(
 }
 
 export async function submitBloodRequest(formData: FormData) {
-  const { supabase, user, profile, verification } = await requireConsentedDonor()
+  const { supabase, user, profile, role, verification } = await requireConsentedMember()
 
   const parsed = bloodRequestSchema.safeParse({
     requester_name: formData.get('requester_name'),
@@ -390,20 +431,21 @@ export async function submitBloodRequest(formData: FormData) {
   const requesterBarangay = profile.barangay?.trim()
   if (!requesterBarangay) {
     redirect(
-      '/dashboard?tab=request&error=Your donor profile is missing a barangay. Please complete your profile before requesting blood.',
+      '/dashboard?tab=request&error=Your profile is missing a barangay. Please complete your profile before requesting blood.',
     )
   }
 
-  // Enforce verified-donor eligibility and open/daily request caps on the server.
+  // Enforce verified-document eligibility and open/daily request caps on the server.
   const eligibility = evaluateRequestEligibility(
     verification,
     isVerifiedDonorCardRequired(),
+    role === 'non_donor' ? 'valid ID' : 'donor card',
   )
   if (!eligibility.allowed) {
     redirect(
       `/dashboard?tab=request&error=${encodeURIComponent(
         eligibility.reason ??
-          'Donor verification is required before submitting a blood request.',
+          'Verification is required before submitting a blood request.',
       )}`,
     )
   }
@@ -507,7 +549,7 @@ export async function updateDonorAvailability(formData: FormData) {
 }
 
 export async function updateSmsPreference(formData: FormData) {
-  const { supabase, user } = await requireConsentedDonor()
+  const { supabase, user } = await requireConsentedMember()
 
   const parsed = smsOptOutSchema.safeParse({
     sms_opt_out: String(formData.get('sms_opt_out') ?? 'false'),
@@ -534,7 +576,7 @@ export async function updateSmsPreference(formData: FormData) {
 }
 
 export async function submitDataRequest(formData: FormData) {
-  const { supabase, user } = await requireConsentedDonor()
+  const { supabase, user } = await requireConsentedMember()
 
   const parsed = dataRequestSchema.safeParse({
     request_type: formData.get('request_type'),
@@ -696,8 +738,23 @@ export async function refreshSmsDeliveryStatus(formData: FormData) {
   redirect(`/admin/sms?sent=${encodeURIComponent(`Delivery status refreshed: ${result.deliveryStatus}.`)}`)
 }
 
-export async function sendDonorSms(formData: FormData) {
+export type BulkSmsActionState = {
+  ok: boolean
+  error?: string
+  summary?: string
+  sentCount?: number
+  failedCount?: number
+  skippedCount?: number
+  skippedDetails?: BulkSmsDispatchSkippedDetail[]
+  seq?: number
+}
+
+export async function sendDonorSms(
+  _prevState: BulkSmsActionState,
+  formData: FormData,
+): Promise<BulkSmsActionState> {
   const { supabase, user } = await requireAdmin()
+  const seq = Date.now()
 
   const rawMulti = formData
     .getAll('donor_ids')
@@ -707,35 +764,87 @@ export async function sendDonorSms(formData: FormData) {
   const donorIds = Array.from(
     new Set(rawMulti.length > 0 ? rawMulti : rawSingle ? [rawSingle] : []),
   )
-  const primaryDonorId = donorIds[0] ?? ''
 
   const parsed = sendSmsSchema.safeParse({
     donor_ids: donorIds,
+    select_all_matching: String(formData.get('select_all_matching') ?? 'false') === 'true' ? 'true' : 'false',
+    filter_q: String(formData.get('filter_q') ?? ''),
+    filter_blood_type: String(formData.get('filter_blood_type') ?? ''),
+    filter_barangay: String(formData.get('filter_barangay') ?? ''),
     message: formData.get('message'),
   })
 
   if (!parsed.success) {
-    redirectToSms(
-      primaryDonorId,
-      'error',
-      firstZodError(parsed.error.issues, 'Choose valid donors and enter a valid SMS message.'),
-    )
+    return {
+      ok: false,
+      error: firstZodError(parsed.error.issues, 'Choose valid donors and enter a valid SMS message.'),
+      seq,
+    }
+  }
+
+  let resolvedIds = parsed.data.donor_ids
+
+  if (parsed.data.select_all_matching === 'true') {
+    const matched = await resolveMatchingEligibleDonorIds({
+      supabase,
+      filterQ: parsed.data.filter_q,
+      filterBloodType: parsed.data.filter_blood_type,
+      filterBarangay: parsed.data.filter_barangay,
+    })
+
+    if (!matched.ok) {
+      return { ok: false, error: matched.error, seq }
+    }
+
+    if (matched.donorIds.length === 0) {
+      return {
+        ok: false,
+        error: 'No eligible donors match the active filters.',
+        seq,
+      }
+    }
+
+    if (matched.donorIds.length > SMS_MAX_RECIPIENTS_PER_SEND) {
+      return {
+        ok: false,
+        error: `${matched.donorIds.length} eligible donors match the active filters, which exceeds the ${SMS_MAX_RECIPIENTS_PER_SEND}-recipient cap per send. Narrow your blood type or barangay filters first.`,
+        seq,
+      }
+    }
+
+    resolvedIds = matched.donorIds
   }
 
   const dispatchResult = await dispatchAdminDonorSms({
     supabase,
     adminId: user.id,
-    donorIds: parsed.data.donor_ids,
+    donorIds: resolvedIds,
     message: parsed.data.message,
   })
 
   revalidatePath('/admin/sms')
 
   if (!dispatchResult.ok) {
-    redirectToSms(primaryDonorId, 'error', dispatchResult.error)
+    return {
+      ok: false,
+      error: dispatchResult.error,
+      sentCount: dispatchResult.sentCount,
+      failedCount: dispatchResult.failedCount,
+      skippedCount: dispatchResult.skippedCount,
+      skippedDetails: dispatchResult.skippedDetails,
+      seq,
+    }
   }
 
-  redirectToSms(primaryDonorId, 'sent', dispatchResult.summary)
+  return {
+    ok: true,
+    summary: dispatchResult.summary,
+    sentCount: dispatchResult.sentCount,
+    failedCount: dispatchResult.failedCount,
+    skippedCount: dispatchResult.skippedCount,
+    skippedDetails: dispatchResult.skippedDetails,
+    seq,
+  }
 }
 
 export async function updateBloodRequestStatus(formData: FormData) {
@@ -814,12 +923,13 @@ export async function updateBloodRequestStatus(formData: FormData) {
 }
 
 export async function uploadDonorCard(formData: FormData) {
-  const { supabase, user } = await requireConsentedUser()
+  const { supabase, user, role } = await requireConsentedUser()
 
   const result = await processAndStoreDonorCard({
     supabase,
     userId: user.id,
     formData,
+    documentType: role === 'non_donor' ? 'valid_id' : 'donor_card',
   })
 
   const fromOnboarding = formData.get('source') === 'onboarding'
@@ -843,7 +953,8 @@ export async function uploadDonorCard(formData: FormData) {
 }
 
 export async function deleteDonorCard() {
-  const { supabase, user } = await requireConsentedUser()
+  const { supabase, user, role } = await requireConsentedUser()
+  const docLabel = role === 'non_donor' ? 'valid ID' : 'donor card'
 
   const { data: activeCard, error: fetchError } = await supabase
     .from('donor_cards')
@@ -854,7 +965,7 @@ export async function deleteDonorCard() {
 
   if (fetchError) {
     console.error('[deleteDonorCard] Query failed:', fetchError.message)
-    redirect('/dashboard?tab=profile&error=Could not locate your donor card.')
+    redirect(`/dashboard?tab=profile&error=${encodeURIComponent(`Could not locate your ${docLabel}.`)}`)
   }
 
   if (!activeCard) {
@@ -869,7 +980,7 @@ export async function deleteDonorCard() {
 
   if (deleteError) {
     console.error('[deleteDonorCard] Delete failed:', deleteError.message)
-    redirect('/dashboard?tab=profile&error=Could not remove your donor card.')
+    redirect(`/dashboard?tab=profile&error=${encodeURIComponent(`Could not remove your ${docLabel}.`)}`)
   }
 
   if (activeCard.storage_path) {

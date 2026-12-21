@@ -35,6 +35,8 @@ export type ReportFilters = {
 
 export type ReportRequestRow = {
   id: string
+  requester_id?: string | null
+  requester_role?: 'donor' | 'non_donor' | string | null
   requester_name: string
   requester_email: string
   patient_name: string
@@ -79,6 +81,7 @@ export type ReportAnalytics = {
   byBarangay: BreakdownEntry[]
   byHospital: BreakdownEntry[]
   byUrgency: BreakdownEntry[]
+  byRequesterType: BreakdownEntry[]
   overTime: TimeSeriesPoint[]
   donorsByBloodType: { bloodType: string; count: number }[]
   donorsByVerification: { status: string; count: number }[]
@@ -208,6 +211,10 @@ export function buildReportAnalytics(
     ['urgent', { requests: 0, units: 0 }],
     ['critical', { requests: 0, units: 0 }],
   ])
+  const requesterTypeMap = new Map<string, { requests: number; units: number }>([
+    ['Donor', { requests: 0, units: 0 }],
+    ['Non-donor', { requests: 0, units: 0 }],
+  ])
 
   const spanDays =
     Math.round(
@@ -261,6 +268,12 @@ export function buildReportAnalytics(
     urgEntry.units += units
     urgencyMap.set(urg, urgEntry)
 
+    const reqTypeLabel = req.requester_role === 'non_donor' ? 'Non-donor' : 'Donor'
+    const rtEntry = requesterTypeMap.get(reqTypeLabel) ?? { requests: 0, units: 0 }
+    rtEntry.requests += 1
+    rtEntry.units += units
+    requesterTypeMap.set(reqTypeLabel, rtEntry)
+
     const ymd = toManilaYmd(new Date(req.created_at))
     const bucket = bucketByMonth ? ymd.slice(0, 7) : ymd
     const tEntry = timeMap.get(bucket) ?? { requests: 0, units: 0 }
@@ -298,6 +311,11 @@ export function buildReportAnalytics(
       label: key,
       ...(urgencyMap.get(key) ?? { requests: 0, units: 0 }),
     }))
+
+  const byRequesterType: BreakdownEntry[] = ['Donor', 'Non-donor'].map((key) => ({
+    label: key,
+    ...(requesterTypeMap.get(key) ?? { requests: 0, units: 0 }),
+  }))
 
   const overTime: TimeSeriesPoint[] = Array.from(timeMap.entries())
     .sort(([a], [b]) => a.localeCompare(b))
@@ -357,6 +375,7 @@ export function buildReportAnalytics(
     byBarangay,
     byHospital,
     byUrgency,
+    byRequesterType,
     overTime,
     donorsByBloodType,
     donorsByVerification,

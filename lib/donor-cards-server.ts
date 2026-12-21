@@ -53,11 +53,14 @@ export async function processAndStoreDonorCard({
   supabase,
   userId,
   formData,
+  documentType = 'donor_card',
 }: {
   supabase: SupabaseClient
   userId: string
   formData: FormData
+  documentType?: 'donor_card' | 'valid_id'
 }): Promise<UploadDonorCardResult> {
+  const docLabel = documentType === 'valid_id' ? 'valid ID' : 'donor card'
   const metaParsed = donorCardMetaSchema.safeParse({
     card_number: formData.get('card_number') ?? '',
     issued_date: formData.get('issued_date') ?? '',
@@ -69,19 +72,19 @@ export async function processAndStoreDonorCard({
       ok: false,
       error:
         metaParsed.error.issues[0]?.message ??
-        'Please check the optional card dates and number.',
+        'Please check the optional document dates and number.',
     }
   }
 
   const fileEntry = formData.get('card_image')
   if (!(fileEntry instanceof File) || fileEntry.size <= 0) {
-    return { ok: false, error: 'Please select or capture a photo of your donor card.' }
+    return { ok: false, error: `Please select or capture a photo of your ${docLabel}.` }
   }
 
   if (fileEntry.size > DONOR_CARD_MAX_BYTES) {
     return {
       ok: false,
-      error: 'Donor card image must be 5 MB or smaller.',
+      error: `${documentType === 'valid_id' ? 'Valid ID' : 'Donor card'} image must be 5 MB or smaller.`,
     }
   }
 
@@ -135,7 +138,7 @@ export async function processAndStoreDonorCard({
     })
     return {
       ok: false,
-      error: "We couldn't upload your card. Please try again.",
+      error: `We couldn't upload your ${docLabel}. Please try again.`,
     }
   }
 
@@ -143,6 +146,7 @@ export async function processAndStoreDonorCard({
     .from('donor_cards')
     .insert({
       donor_id: userId,
+      document_type: documentType,
       storage_path: storagePath,
       status: 'pending',
       card_number: metaParsed.data.card_number || null,
@@ -150,7 +154,7 @@ export async function processAndStoreDonorCard({
       expires_on: metaParsed.data.expires_on || null,
     })
     .select(
-      'id, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
+      'id, document_type, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at',
     )
     .single<DonorCardSummary>()
 
@@ -166,7 +170,7 @@ export async function processAndStoreDonorCard({
     await supabase.storage.from(DONOR_CARD_BUCKET).remove([storagePath])
     return {
       ok: false,
-      error: "We couldn't upload your card. Please try again.",
+      error: `We couldn't upload your ${docLabel}. Please try again.`,
     }
   }
 

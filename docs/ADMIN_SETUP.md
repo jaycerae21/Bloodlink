@@ -29,18 +29,21 @@ Run the SQL files in the **Supabase Dashboard → SQL Editor** in this exact ord
    - Idempotently ensures all `public.profiles` columns, safe defaults, canonical `CHECK` constraints, `authenticated` table grants, `handle_new_user()` trigger, and `sync_profile_consent_from_record()` trigger match `0001`–`0005` without weakening RLS.
 9. `supabase/migrations/0009_unisms_provider.sql`
    - Additively updates `public.sms_logs` `sms_logs_provider_check` constraint to permit `'unisms'` alongside historical `'textbee'`, `'semaphore'`, `'twilio'`, and `'fake'` log rows.
-10. *(Optional Diagnostics & Repair — SQL Editor)*
+10. `supabase/migrations/0010_non_donor_and_bulk_sms.sql`
+   - Extends `public.profiles.role` to allow `'non_donor'` (`'donor' | 'non_donor' | 'admin'`), updates `handle_new_user()` to whitelist only `'donor'` and `'non_donor'` from signup metadata (never `'admin'`), adds `document_type` (`'donor_card' | 'valid_id'`) to `public.donor_cards`, generalizes `guard_donor_card_mutation()`, `sync_profile_on_donor_card_delete()`, and `review_donor_card()` for both `'donor'` and `'non_donor'`, tightens `blood_requests` insert RLS to `'donor'` and `'non_donor'`, and permits `'sms_bulk'` in `admin_audit_log.target_type`.
+11. *(Optional Diagnostics & Repair — SQL Editor)*
    - `supabase/diagnostics/01_live_schema_diagnostic.sql` — Read-only inspection of live columns, constraints, triggers, RLS policies, grants, storage bucket, and security functions.
    - `supabase/diagnostics/02_backfill_missing_profiles.sql` — Read-only affected-account count + idempotent donor-only backfill (never alters existing roles or auto-creates admins).
    - `supabase/diagnostics/03_admin_inspect_and_restore.sql` — Inspect and restore an admin account by user ID (`public.profiles.role` and `raw_user_meta_data`) with `RETURNING`.
-11. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
-   - Runs inside a `BEGIN; ... ROLLBACK;` transaction to verify RLS isolation, privilege-escalation blocks (including `verification_grace_until`), storage folder policies, and abuse caps.
+   - `supabase/diagnostics/04_non_donor_schema_diagnostic.sql` — Read-only inspection of role/document_type/audit constraints, RLS policies, and role counts before/after `0010`.
+12. *(Optional Verification — Dev/Staging)* `supabase/tests/rls.sql` and `supabase/tests/donor_cards_rls.sql`
+   - Runs inside a `BEGIN; ... ROLLBACK;` transaction to verify RLS isolation, privilege-escalation blocks (including `non_donor` boundaries and `verification_grace_until`), storage folder policies, and abuse caps.
 
-> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0009`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
+> Note: The legacy files `supabase/blood_requests.sql` and `supabase/profile_donor_health.sql` are superseded by `supabase/migrations/0001`–`0010`. Do not re-run `supabase/blood_requests.sql` after applying the new migrations, as it contains the older `user_metadata` policies.
 
 ## 2. Promoting an Admin Account
 
-Public signup (`/signup`) always creates `role = 'donor'`. There is **no** in-app admin registration or role switcher.
+Public signup (`/signup`, `/signup?type=non-donor`, `/signup/non-donor`) can only create `role = 'donor'` or `role = 'non_donor'`. There is **no** in-app admin registration or role switcher.
 
 1. Have the administrator create a standard account at `/signup` (or invite/create them in **Supabase Dashboard → Authentication → Users**).
 2. Open [supabase/admin_promote.sql](file:///C:/bloodlink/Bloodlink/supabase/admin_promote.sql).

@@ -5,6 +5,7 @@ import {
 
 export type DonorCardDbStatus = 'pending' | 'approved' | 'rejected'
 export type EffectiveDonorCardStatus = DonorCardDbStatus | 'none' | 'expired'
+export type VerificationDocumentType = 'donor_card' | 'valid_id'
 
 export type DonorVerificationStatus =
   | 'unverified'
@@ -18,6 +19,7 @@ export type DonorVerificationStatus =
 export type DonorCardSummary = {
   id: string
   donor_id?: string
+  document_type?: VerificationDocumentType | string | null
   status: DonorCardDbStatus
   card_number: string | null
   issued_date: string | null
@@ -70,6 +72,9 @@ export function isVerifiedDonorCardRequired(
   if (trimmed === '') return true
   return trimmed !== 'false'
 }
+
+/** Neutral alias for REQUIRE_VERIFIED_DONOR_CARD across donor cards and non-donor valid IDs. */
+export const isVerifiedDocumentRequired = isVerifiedDonorCardRequired
 
 export function getManilaTodayYmd(now: Date = new Date()): string {
   const manilaMs = now.getTime() + 8 * 60 * 60 * 1000
@@ -277,6 +282,7 @@ export function getDonorVerification(
 export function evaluateRequestEligibility(
   verification: DonorVerificationResult,
   requireVerified: boolean = isVerifiedDonorCardRequired(),
+  documentLabel: string = 'donor card',
 ): {
   allowed: boolean
   status: DonorVerificationStatus
@@ -288,7 +294,7 @@ export function evaluateRequestEligibility(
     return {
       allowed: false,
       status,
-      reason: 'Your donor card expired, please upload a new one.',
+      reason: `Your ${documentLabel} expired, please upload a new one.`,
     }
   }
 
@@ -297,8 +303,8 @@ export function evaluateRequestEligibility(
       allowed: false,
       status,
       reason: verification.rejectionReason
-        ? `Your donor card was rejected (${verification.rejectionReason}). Please upload a new card in your Verification section.`
-        : 'Your donor card was rejected. Please upload a new card in your Verification section.',
+        ? `Your ${documentLabel} was rejected (${verification.rejectionReason}). Please upload a new one in your Profile verification section.`
+        : `Your ${documentLabel} was rejected. Please upload a new one in your Profile verification section.`,
     }
   }
 
@@ -306,8 +312,7 @@ export function evaluateRequestEligibility(
     return {
       allowed: false,
       status,
-      reason:
-        'Your account is not verified yet. Upload a donor card in the Verification section to unlock blood requests.',
+      reason: `Your account is not verified yet. Upload a ${documentLabel} in the Verification section to unlock blood requests.`,
     }
   }
 
@@ -316,8 +321,7 @@ export function evaluateRequestEligibility(
       return {
         allowed: false,
         status,
-        reason:
-          'Verification pending: an administrator is reviewing your donor card before you can submit a blood request.',
+        reason: `Verification pending: an administrator is reviewing your ${documentLabel} before you can submit a blood request.`,
       }
     }
     return {
@@ -325,7 +329,7 @@ export function evaluateRequestEligibility(
       status,
       reason: verification.hasActiveCard
         ? null
-        : 'Please upload a photo of your blood donor card before submitting a blood request.',
+        : `Please upload a photo of your ${documentLabel} before submitting a blood request.`,
     }
   }
 

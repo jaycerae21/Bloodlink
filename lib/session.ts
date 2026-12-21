@@ -21,7 +21,7 @@ export type AuthenticatedProfile = {
   barangay: string | null
   blood_type: string | null
   availability: string | null
-  role: 'donor' | 'admin'
+  role: 'donor' | 'non_donor' | 'admin'
   consent: boolean
   sms_opt_out: boolean
   verification_status: 'unverified' | 'pending' | 'approved' | 'rejected'
@@ -144,7 +144,7 @@ export async function resolveAccountContext(
     }
   }
 
-  // Donor path: load RA 10173 consent and active donor card.
+  // Member path (donor or non_donor): load RA 10173 consent and active verification document (donor card or valid ID).
   const [{ data: consentRecord, error: consentError }, { data: activeCard, error: cardError }] =
     await Promise.all([
       supabase
@@ -156,7 +156,7 @@ export async function resolveAccountContext(
       supabase
         .from('donor_cards')
         .select(
-          'id, donor_id, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at, storage_path',
+          'id, donor_id, document_type, status, card_number, issued_date, expires_on, verified_until, rejection_reason, reviewed_at, created_at, updated_at, storage_path',
         )
         .eq('donor_id', user.id)
         .is('superseded_at', null)
@@ -173,7 +173,7 @@ export async function resolveAccountContext(
   const hasConsent = Boolean(consentRecord)
   const verification = getDonorVerification(profile, activeCard ?? null)
   const destination = resolvePostLoginDestination({
-    role: 'donor',
+    role,
     hasConsent,
     hasActiveCard: verification.hasActiveCard,
     isGraceActive: verification.isGraceActive,
@@ -182,7 +182,7 @@ export async function resolveAccountContext(
   return {
     user,
     profile,
-    role: 'donor',
+    role,
     roleResolutionError: null,
     needsMfaChallenge: false,
     consentRecord: consentRecord ?? null,

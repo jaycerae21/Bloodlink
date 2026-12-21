@@ -54,7 +54,10 @@ export async function proxy(request: NextRequest) {
   const isAdminRoute = pathname.startsWith('/admin') && !isAdminLogin
   const isDonorProtectedRoute =
     pathname.startsWith('/dashboard') || pathname.startsWith('/onboarding')
-  const isAuthEntryRoute = pathname === '/login' || pathname === '/signup'
+  const isAuthEntryRoute =
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    pathname === '/signup/non-donor'
 
   if (!user) {
     if (isAdminRoute) {

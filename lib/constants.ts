@@ -99,7 +99,16 @@ export const EXISTING_DONOR_GRACE_DAYS = 30
 
 export const DONOR_CARD_REJECTION_PRESETS = [
   'Photo is blurry or unreadable',
-  'Card details do not match donor profile',
-  'Card appears expired or cut off',
-  'Wrong document uploaded (not a donor card)',
+  'Details do not match account profile',
+  'Document appears expired or cut off',
+  'Wrong or invalid document uploaded',
 ] as const
+
+export const DOCUMENT_TYPES = ['donor_card', 'valid_id'] as const
+export type VerificationDocumentType = (typeof DOCUMENT_TYPES)[number]
+
+/**
+ * Neutral alias for REQUIRE_VERIFIED_DONOR_CARD: both donor cards and non-donor valid IDs
+ * gate blood request submission when verification is required.
+ */
+export const VERIFICATION_REQUIRED_ENV_KEY = 'REQUIRE_VERIFIED_DONOR_CARD' as const

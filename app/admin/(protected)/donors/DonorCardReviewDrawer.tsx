@@ -22,6 +22,7 @@ import type {
 type ReviewPayload = {
   donor: {
     id: string
+    role?: 'donor' | 'non_donor' | string | null
     full_name: string | null
     email: string | null
     contact_number: string | null
@@ -122,6 +123,10 @@ export function DonorCardReviewDrawer({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
+  const isValidId =
+    data?.donor?.role === 'non_donor' ||
+    data?.card?.document_type === 'valid_id'
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
@@ -132,16 +137,18 @@ export function DonorCardReviewDrawer({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label="Donor card verification review"
+        aria-label={isValidId ? 'Valid ID verification review' : 'Donor card verification review'}
         className="relative z-10 flex h-[100dvh] w-full max-w-lg flex-col border-l border-border bg-surface shadow-2xl"
       >
         <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <SectionLabel>Donor verification review</SectionLabel>
+            <SectionLabel>
+              {isValidId ? 'Valid ID verification review' : 'Donor verification review'}
+            </SectionLabel>
             <h2 className="mt-1 flex items-center gap-2 truncate text-lg font-bold tracking-tight text-foreground">
               <CreditCard className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="truncate">
-                {data?.donor?.full_name ?? 'Review donor card'}
+                {data?.donor?.full_name ?? (isValidId ? 'Review valid ID' : 'Review donor card')}
               </span>
             </h2>
           </div>
@@ -188,9 +195,13 @@ export function DonorCardReviewDrawer({
                     <p className="text-xs text-muted">{data.donor.email ?? ''}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="rejected">
-                      {formatBloodTypeLabel(data.donor.blood_type)}
-                    </Badge>
+                    {isValidId ? (
+                      <Badge variant="neutral">Non-donor</Badge>
+                    ) : (
+                      <Badge variant="rejected">
+                        {formatBloodTypeLabel(data.donor.blood_type)}
+                      </Badge>
+                    )}
                     <StatusBadge status={data.verification.status} />
                   </div>
                 </div>
@@ -214,19 +225,27 @@ export function DonorCardReviewDrawer({
                 <AlertBanner variant="info">
                   {data.verification.isGraceActive
                     ? `This existing donor is approved under the grace window until ${data.verification.effectiveExpiryYmd}, and has not uploaded a donor card yet.`
-                    : 'This donor has not uploaded a donor card yet.'}
+                    : isValidId
+                      ? 'This user has not uploaded a valid ID yet.'
+                      : 'This donor has not uploaded a donor card yet.'}
                 </AlertBanner>
               ) : (
                 <>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <SectionLabel tone="secondary">Uploaded card</SectionLabel>
+                      <SectionLabel tone="secondary">
+                        {isValidId ? 'Uploaded valid ID' : 'Uploaded card'}
+                      </SectionLabel>
                       <StatusBadge status={data.verification.status} />
                     </div>
 
                     <ImagePreview
                       src={data.signedUrl}
-                      alt={`Donor card uploaded by ${data.donor.full_name ?? 'donor'}`}
+                      alt={
+                        isValidId
+                          ? `Valid ID uploaded by ${data.donor.full_name ?? 'user'}`
+                          : `Donor card uploaded by ${data.donor.full_name ?? 'donor'}`
+                      }
                     />
 
                     <dl className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-background p-3 text-xs">
@@ -261,8 +280,8 @@ export function DonorCardReviewDrawer({
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Input
                           name="card_number"
-                          label="Confirmed card number (optional)"
-                          placeholder="e.g. PRC-123456"
+                          label={isValidId ? 'Confirmed ID number (optional)' : 'Confirmed card number (optional)'}
+                          placeholder={isValidId ? 'e.g. ID number on card' : 'e.g. PRC-123456'}
                           value={cardNumber}
                           onChange={(e) => setCardNumber(e.target.value)}
                           maxLength={64}
