@@ -1,12 +1,31 @@
 import type { DonationSite } from '@/app/donation-sites'
+import type { RequestLocation } from '@/app/request-locations'
 
 export type GeoPoint = {
   lat: number
   lng: number
 }
 
+export type LocatableItem = {
+  lat: number | null
+  lng: number | null
+  notes?: string | null
+}
+
+export type RankedGeoItem<T extends LocatableItem> = {
+  item: T
+  distanceMeters: number
+  distanceLabel: string
+}
+
 export type RankedDonationSite = {
   site: DonationSite
+  distanceMeters: number
+  distanceLabel: string
+}
+
+export type RankedRequestLocation = {
+  location: RequestLocation
   distanceMeters: number
   distanceLabel: string
 }
@@ -48,16 +67,51 @@ export function formatApproxDistance(meters: number): string {
 }
 
 /**
- * Excludes any site whose coordinates are missing/invalid or explicitly flagged TODO.
+ * Excludes any site/location whose coordinates are missing/invalid or explicitly flagged TODO.
  */
-export function hasVerifiedSiteCoordinates(site: DonationSite): boolean {
-  if (!Number.isFinite(site.lat) || !Number.isFinite(site.lng)) {
+export function hasVerifiedSiteCoordinates(site: LocatableItem): boolean {
+  if (
+    site.lat === null ||
+    site.lng === null ||
+    !Number.isFinite(site.lat) ||
+    !Number.isFinite(site.lng)
+  ) {
     return false
   }
   if (site.notes && /\bTODO\b/i.test(site.notes)) {
     return false
   }
   return true
+}
+
+export function rankLocatableItems<T extends LocatableItem>(
+  origin: GeoPoint,
+  items: readonly T[],
+): {
+  ranked: RankedGeoItem<T>[]
+  unverifiedItems: T[]
+} {
+  const ranked: RankedGeoItem<T>[] = []
+  const unverifiedItems: T[] = []
+
+  for (const item of items) {
+    if (!hasVerifiedSiteCoordinates(item)) {
+      unverifiedItems.push(item)
+      continue
+    }
+    const distanceMeters = haversineDistanceMeters(origin, {
+      lat: item.lat as number,
+      lng: item.lng as number,
+    })
+    ranked.push({
+      item,
+      distanceMeters,
+      distanceLabel: formatApproxDistance(distanceMeters),
+    })
+  }
+
+  ranked.sort((a, b) => a.distanceMeters - b.distanceMeters)
+  return { ranked, unverifiedItems }
 }
 
 /**
@@ -70,33 +124,41 @@ export function rankDonationSites(
   ranked: RankedDonationSite[]
   unverifiedSites: DonationSite[]
 } {
-  const ranked: RankedDonationSite[] = []
-  const unverifiedSites: DonationSite[] = []
-
-  for (const site of sites) {
-    if (!hasVerifiedSiteCoordinates(site)) {
-      unverifiedSites.push(site)
-      continue
-    }
-    const distanceMeters = haversineDistanceMeters(origin, {
-      lat: site.lat,
-      lng: site.lng,
-    })
-    ranked.push({
-      site,
+  const { ranked, unverifiedItems } = rankLocatableItems(origin, sites)
+  return {
+    ranked: ranked.map(({ item, distanceMeters, distanceLabel }) => ({
+      site: item,
       distanceMeters,
-      distanceLabel: formatApproxDistance(distanceMeters),
-    })
+      distanceLabel,
+    })),
+    unverifiedSites: unverifiedItems,
   }
+}
 
-  ranked.sort((a, b) => a.distanceMeters - b.distanceMeters)
-
-  return { ranked, unverifiedSites }
+/**
+ * Ranks blood request locations with verified coordinates nearest-first from an origin point.
+ */
+export function rankRequestLocations(
+  origin: GeoPoint,
+  locations: readonly RequestLocation[],
+): {
+  ranked: RankedRequestLocation[]
+  unverifiedLocations: RequestLocation[]
+} {
+  const { ranked, unverifiedItems } = rankLocatableItems(origin, locations)
+  return {
+    ranked: ranked.map(({ item, distanceMeters, distanceLabel }) => ({
+      location: item,
+      distanceMeters,
+      distanceLabel,
+    })),
+    unverifiedLocations: unverifiedItems,
+  }
 }
 
 /**
  * Builds a plain Google Maps Directions URL without any API key.
- * Includes origin only when the donor's current or barangay position is known.
+ * Includes origin only when the user's current or barangay position is known.
  */
 export function buildGoogleMapsDirectionsUrl(
   destination: GeoPoint,
@@ -111,4 +173,8 @@ export function buildGoogleMapsDirectionsUrl(
     return `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${dest}`
   }
   return `https://www.google.com/maps/dir/?api=1&destination=${dest}`
+}
+
+export function buildGoogleMapsSearchUrl(query: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }

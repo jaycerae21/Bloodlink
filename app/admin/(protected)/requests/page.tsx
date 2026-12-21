@@ -51,7 +51,7 @@ export default async function AdminRequestsPage({
       ? await Promise.all([
           supabase
             .from('profiles')
-            .select('id, verification_status, verification_grace_until')
+            .select('id, role, verification_status, verification_grace_until')
             .in('id', requesterIds),
           supabase
             .from('donor_card_status_summary')
@@ -181,6 +181,8 @@ export default async function AdminRequestsPage({
           {/* Mobile stacked cards */}
           <div className="space-y-3 md:hidden">
             {requests.map((request) => {
+              const requesterRole = profileById.get(request.requester_id)?.role
+              const isNonDonor = requesterRole === 'non_donor'
               const verification = verificationByRequester.get(request.requester_id)
               const verStatus = verification?.status ?? 'unverified'
               const flaggedLapsed =
@@ -203,9 +205,14 @@ export default async function AdminRequestsPage({
                 <div className="grid grid-cols-2 gap-2 border-y border-border py-2.5 text-xs">
                   <div className="min-w-0">
                     <p className="text-muted">Requester</p>
-                    <p className="truncate font-medium text-foreground">
-                      {request.requester_name}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate font-medium text-foreground">
+                        {request.requester_name}
+                      </p>
+                      <Badge variant={isNonDonor ? 'secondary' : 'neutral'}>
+                        {isNonDonor ? 'Non-donor' : 'Donor'}
+                      </Badge>
+                    </div>
                     <p className="truncate text-muted">{request.requester_email}</p>
                   </div>
                   <div>
@@ -235,11 +242,11 @@ export default async function AdminRequestsPage({
                       )}
                       <NavLink
                         href={`/admin/donors?reviewCard=${encodeURIComponent(request.requester_id)}`}
-                        label="Review donor card"
+                        label={isNonDonor ? 'Review valid ID' : 'Review donor card'}
                         showLoaderInSlot={false}
                         className="text-xs font-medium text-secondary hover:underline"
                       >
-                        Review card
+                        {isNonDonor ? 'Review ID' : 'Review card'}
                       </NavLink>
                     </div>
                   </div>
@@ -292,6 +299,8 @@ export default async function AdminRequestsPage({
             </DataTableHead>
             <DataTableBody>
               {requests.map((request) => {
+                const requesterRole = profileById.get(request.requester_id)?.role
+                const isNonDonor = requesterRole === 'non_donor'
                 const verification = verificationByRequester.get(request.requester_id)
                 const verStatus = verification?.status ?? 'unverified'
                 const flaggedLapsed =
@@ -309,7 +318,12 @@ export default async function AdminRequestsPage({
                     <p className="text-xs text-muted">{request.barangay}</p>
                   </td>
                   <td className="px-4 py-3.5">
-                    <p className="font-medium text-foreground">{request.requester_name}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-medium text-foreground">{request.requester_name}</p>
+                      <Badge variant={isNonDonor ? 'secondary' : 'neutral'}>
+                        {isNonDonor ? 'Non-donor' : 'Donor'}
+                      </Badge>
+                    </div>
                     <p className="text-xs text-muted">{request.requester_email}</p>
                   </td>
                   <td className="px-4 py-3.5">
@@ -320,11 +334,11 @@ export default async function AdminRequestsPage({
                       )}
                       <NavLink
                         href={`/admin/donors?reviewCard=${encodeURIComponent(request.requester_id)}`}
-                        label="Review donor card"
+                        label={isNonDonor ? 'Review valid ID' : 'Review donor card'}
                         showLoaderInSlot={false}
                         className="text-[11px] font-medium text-secondary hover:underline"
                       >
-                        Review card
+                        {isNonDonor ? 'Review ID' : 'Review card'}
                       </NavLink>
                     </div>
                   </td>

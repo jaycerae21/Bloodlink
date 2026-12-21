@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { Logo } from '@/components/ui/Logo'
 import { cn } from '@/lib/cn'
 
-export type AuthPanelMode = 'login' | 'signup'
+export type AuthPanelMode = 'login' | 'signup' | 'non_donor'
 
 type AuthBrandPanelProps = {
   mode: AuthPanelMode
@@ -36,6 +36,13 @@ const PANEL_COPY: Record<
     heading: 'Every neighbor’s availability counts.',
     support:
       'Share your barangay details and complete RA 10173 privacy setup so local coordinators can reach compatible donors.',
+    switchLabel: 'Already registered? Log in',
+    imagePositionClass: 'object-[100%_28%]',
+  },
+  non_donor: {
+    heading: 'Request hospital blood support when it matters.',
+    support:
+      'Register as a non-donor requester, verify a valid ID, submit blood requests for patients in Manolo Fortich, and locate nearby hospitals.',
     switchLabel: 'Already registered? Log in',
     imagePositionClass: 'object-[100%_28%]',
   },

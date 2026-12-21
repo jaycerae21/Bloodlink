@@ -12,7 +12,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { getSessionContext } from '@/lib/auth'
 import { isUnknownBloodType } from '@/lib/constants'
-import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
+import { isRequesterMemberRole, UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
 export default async function OnboardingPage({
   searchParams,
@@ -25,11 +25,12 @@ export default async function OnboardingPage({
     redirect(ctx.destination ?? '/admin')
   }
 
-  if (ctx.role !== 'donor' || !ctx.profile || !ctx.verification) {
+  if (!isRequesterMemberRole(ctx.role) || !ctx.profile || !ctx.verification) {
     redirect(`/login?error=${encodeURIComponent(UNDETERMINED_ROLE_ERROR)}`)
   }
 
-  const { user, profile, hasConsent, verification } = ctx
+  const { user, profile, role, hasConsent, verification } = ctx
+  const isNonDonor = role === 'non_donor'
 
   if (hasConsent && (verification.hasActiveCard || verification.isGraceActive)) {
     redirect('/dashboard')
@@ -113,7 +114,7 @@ export default async function OnboardingPage({
             >
               <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.12em]">
                 <span className={activeStep === 2 ? 'text-primary' : 'text-muted'}>
-                  2 of 2 · Verify donor card
+                  {isNonDonor ? '2 of 2 · Verify valid ID' : '2 of 2 · Verify donor card'}
                 </span>
                 <CreditCard
                   className={`h-4 w-4 ${activeStep === 2 ? 'text-primary' : 'text-muted-subtle'}`}
@@ -127,16 +128,23 @@ export default async function OnboardingPage({
           {activeStep === 1 ? (
             <>
               <div className="mt-6 space-y-1.5 text-left">
-                <SectionLabel>Step 1 of 2 · Privacy and donor setup</SectionLabel>
+                <SectionLabel>
+                  {isNonDonor
+                    ? 'Step 1 of 2 · Privacy and requester setup'
+                    : 'Step 1 of 2 · Privacy and donor setup'}
+                </SectionLabel>
                 <h1 className="text-[clamp(1.5rem,2.5vw,2rem)] font-bold leading-tight tracking-tight text-foreground">
                   Before you enter the dashboard
                 </h1>
                 <p className="max-w-2xl text-sm leading-relaxed text-muted">
-                  Please review how your information will be used under RA 10173, complete your donor details, and proceed to donor card verification.
+                  {isNonDonor
+                    ? 'Please review how your information will be used under RA 10173, confirm your contact details, and proceed to valid ID verification.'
+                    : 'Please review how your information will be used under RA 10173, complete your donor details, and proceed to donor card verification.'}
                 </p>
               </div>
 
               <OnboardingStep1Form
+                accountRole={role}
                 defaultFullName={defaultFullName}
                 defaultContact={defaultContact}
                 defaultBarangay={defaultBarangay}
@@ -151,10 +159,12 @@ export default async function OnboardingPage({
               <div className="space-y-1.5 text-left">
                 <SectionLabel>Step 2 of 2 · Registration verification</SectionLabel>
                 <h1 className="text-[clamp(1.5rem,2.5vw,2rem)] font-bold leading-tight tracking-tight text-foreground">
-                  Verify you&apos;re a donor
+                  {isNonDonor ? 'Upload any valid ID' : "Verify you're a donor"}
                 </h1>
                 <p className="max-w-2xl text-sm leading-relaxed text-muted">
-                  Upload a clear photo of your blood donor card once for administrator verification. Once submitted, you can access your dashboard immediately while our team reviews your card.
+                  {isNonDonor
+                    ? 'Accepted: any government-issued or valid ID with your name and photo. Not limited to a National ID. Once submitted, you can access your dashboard while an administrator verifies your ID.'
+                    : 'Upload a clear photo of your blood donor card once for administrator verification. Once submitted, you can access your dashboard immediately while our team reviews your card.'}
                 </p>
               </div>
 
@@ -165,9 +175,10 @@ export default async function OnboardingPage({
                         {
                           id: 'onboarding-card-removed',
                           variant: 'info' as const,
-                          title: 'Donor card removed',
-                          message:
-                            'Your previous donor card was removed. Upload a new donor card photo below to continue using your dashboard.',
+                          title: isNonDonor ? 'Valid ID removed' : 'Donor card removed',
+                          message: isNonDonor
+                            ? 'Your previous valid ID was removed. Upload a valid ID photo below to continue using your dashboard.'
+                            : 'Your previous donor card was removed. Upload a new donor card photo below to continue using your dashboard.',
                         },
                       ]
                     : []),
@@ -187,6 +198,7 @@ export default async function OnboardingPage({
               <DonorCardSection
                 card={null}
                 signedUrl={null}
+                documentType={isNonDonor ? 'valid_id' : 'donor_card'}
                 profileVerificationStatus={profile?.verification_status}
                 profileGraceUntil={profile?.verification_grace_until}
                 mode="onboarding"

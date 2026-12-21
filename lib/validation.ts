@@ -44,6 +44,25 @@ export const signupSchema = z.object({
   barangay: z.enum(barangays, {
     error: 'Please select a valid Manolo Fortich barangay.',
   }),
+  account_type: z.enum(['donor', 'non_donor']).optional().default('donor'),
+})
+
+export const nonDonorOnboardingSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(2, 'Enter your full name.')
+    .max(120, 'Full name must be 120 characters or fewer.'),
+  contact_number: z
+    .string()
+    .trim()
+    .refine(isValidSmsPhoneNumber, 'Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX).'),
+  barangay: z.enum(barangays, {
+    error: 'Please select a valid Manolo Fortich barangay.',
+  }),
+  consent: z.literal('on', {
+    error: 'Please accept the terms/RA to continue',
+  }),
 })
 
 export const onboardingSchema = z.object({
@@ -80,7 +99,7 @@ export const onboardingSchema = z.object({
     .optional()
     .default(''),
   consent: z.literal('on', {
-    error: 'You must accept the privacy consent to continue.',
+    error: 'Please accept the terms/RA to continue',
   }),
 })
 
@@ -134,23 +153,34 @@ export const donorStatusSchema = z.object({
   }),
 })
 
-export const sendSmsSchema = z.object({
-  donor_ids: z
-    .array(z.string().uuid('Invalid donor identifier.'))
-    .min(1, 'Select at least one donor.')
-    .max(
-      SMS_MAX_RECIPIENTS_PER_SEND,
-      `You can message at most ${SMS_MAX_RECIPIENTS_PER_SEND} donors per send.`,
-    ),
-  message: z
-    .string()
-    .trim()
-    .min(1, 'Enter an SMS message.')
-    .max(
-      SMS_MAX_MESSAGE_LENGTH,
-      `Enter a message of ${SMS_MAX_MESSAGE_LENGTH} characters or fewer.`,
-    ),
-})
+export const sendSmsSchema = z
+  .object({
+    donor_ids: z
+      .array(z.string().uuid('Invalid donor identifier.'))
+      .max(
+        SMS_MAX_RECIPIENTS_PER_SEND,
+        `You can message at most ${SMS_MAX_RECIPIENTS_PER_SEND} donors per send.`,
+      ),
+    select_all_matching: z.enum(['true', 'false']).optional().default('false'),
+    filter_q: z.string().trim().max(80).optional().default(''),
+    filter_blood_type: z.string().trim().max(20).optional().default(''),
+    filter_barangay: z.string().trim().max(80).optional().default(''),
+    message: z
+      .string()
+      .trim()
+      .min(1, 'Enter an SMS message.')
+      .max(
+        SMS_MAX_MESSAGE_LENGTH,
+        `Enter a message of ${SMS_MAX_MESSAGE_LENGTH} characters or fewer.`,
+      ),
+  })
+  .refine(
+    (data) => data.select_all_matching === 'true' || data.donor_ids.length >= 1,
+    {
+      message: 'Select at least one donor.',
+      path: ['donor_ids'],
+    },
+  )
 
 export const requestStatusSchema = z.object({
   request_id: z.string().uuid('Invalid request identifier.'),

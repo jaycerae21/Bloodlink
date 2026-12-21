@@ -14,6 +14,7 @@ import type { DonorVerificationStatus } from '@/lib/donor-cards'
 type DonorActionsCellProps = {
   donorId: string
   donorName: string
+  accountRole?: 'donor' | 'non_donor'
   verificationStatus: DonorVerificationStatus
   donorStatus: string
   hasActiveCard: boolean
@@ -30,6 +31,7 @@ type PopoverCoords = {
 export function DonorActionsCell({
   donorId,
   donorName,
+  accountRole = 'donor',
   verificationStatus,
   donorStatus,
   hasActiveCard,
@@ -37,6 +39,7 @@ export function DonorActionsCell({
   smsOptOut,
   variant = 'table',
 }: DonorActionsCellProps) {
+  const isNonDonor = accountRole === 'non_donor'
   const [manageOpen, setManageOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [popoverCoords, setPopoverCoords] = useState<PopoverCoords | null>(null)
@@ -157,19 +160,21 @@ export function DonorActionsCell({
   return (
     <div ref={containerRef} className="relative">
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant={manageOpen ? 'primary' : 'outline'}
-          size="sm"
-          leftIcon={<SlidersHorizontal />}
-          aria-expanded={manageOpen}
-          aria-haspopup="dialog"
-          onClick={toggleManage}
-          className={variant === 'card' ? 'flex-1' : undefined}
-        >
-          Manage
-        </Button>
+        {!isNonDonor && (
+          <Button
+            ref={triggerRef}
+            type="button"
+            variant={manageOpen ? 'primary' : 'outline'}
+            size="sm"
+            leftIcon={<SlidersHorizontal />}
+            aria-expanded={manageOpen}
+            aria-haspopup="dialog"
+            onClick={toggleManage}
+            className={variant === 'card' ? 'flex-1' : undefined}
+          >
+            Manage
+          </Button>
+        )}
 
         <Button
           type="button"
@@ -177,15 +182,21 @@ export function DonorActionsCell({
           size="sm"
           leftIcon={<CreditCard />}
           onClick={() => setReviewOpen(true)}
-          aria-label={`Review verification card for ${donorName}`}
+          aria-label={`Review ${isNonDonor ? 'valid ID' : 'verification card'} for ${donorName}`}
           title={
             hasActiveCard
-              ? `Review donor card for ${donorName}`
-              : 'No donor card uploaded yet'
+              ? `Review ${isNonDonor ? 'valid ID' : 'donor card'} for ${donorName}`
+              : `No ${isNonDonor ? 'valid ID' : 'donor card'} uploaded yet`
           }
           className={variant === 'card' ? 'flex-1' : undefined}
         >
-          {verificationStatus === 'pending' ? 'Review card' : 'Card'}
+          {verificationStatus === 'pending'
+            ? isNonDonor
+              ? 'Review ID'
+              : 'Review card'
+            : isNonDonor
+              ? 'Valid ID'
+              : 'Card'}
         </Button>
 
         <Link
@@ -202,28 +213,29 @@ export function DonorActionsCell({
           <span>View</span>
         </Link>
 
-        {hasContact && !smsOptOut ? (
-          <Link
-            href={`/admin/sms?donor=${encodeURIComponent(donorId)}`}
-            className={buttonStyles({
-              variant: 'secondary',
-              size: 'sm',
-              className: 'px-2.5',
-            })}
-            aria-label={`Send SMS to ${donorName}`}
-            title={`Send SMS to ${donorName}`}
-          >
-            <MessageSquare aria-hidden="true" />
-            <span className="sr-only">Send SMS</span>
-          </Link>
-        ) : (
-          <span
-            title={smsOptOut ? 'Donor opted out of SMS' : 'No contact number saved'}
-            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center rounded-lg border border-border bg-surface-muted px-2.5 text-[11px] font-medium text-muted"
-          >
-            {smsOptOut ? 'Opted out' : 'No SMS'}
-          </span>
-        )}
+        {!isNonDonor &&
+          (hasContact && !smsOptOut ? (
+            <Link
+              href={`/admin/sms?donor=${encodeURIComponent(donorId)}`}
+              className={buttonStyles({
+                variant: 'secondary',
+                size: 'sm',
+                className: 'px-2.5',
+              })}
+              aria-label={`Send SMS to ${donorName}`}
+              title={`Send SMS to ${donorName}`}
+            >
+              <MessageSquare aria-hidden="true" />
+              <span className="sr-only">Send SMS</span>
+            </Link>
+          ) : (
+            <span
+              title={smsOptOut ? 'Donor opted out of SMS' : 'No contact number saved'}
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center rounded-lg border border-border bg-surface-muted px-2.5 text-[11px] font-medium text-muted"
+            >
+              {smsOptOut ? 'Opted out' : 'No SMS'}
+            </span>
+          ))}
       </div>
 
       {manageOpen && variant === 'table' && popoverCoords && (

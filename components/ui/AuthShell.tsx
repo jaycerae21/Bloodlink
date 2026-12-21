@@ -19,26 +19,27 @@ import { RouteToast, type RouteToastItem } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import { warmLottieAssets } from '@/lib/preload-loader'
 
-export type AuthMode = 'login' | 'signup'
+export type AuthMode = 'login' | 'signup' | 'non_donor'
+type RegistrationMode = 'signup' | 'non_donor'
 
 /**
  * Tunable Two-Half Interchange Transition Constants
- * - Desktop & tablet (>= 768px): opening half slides UP (0% -> -100%) to reveal the target form,
- *   while closing half slides DOWN (-100% -> 0%) staggered by staggerMs to cover the previous form.
+ * - Desktop & tablet (>= 768px):
+ *   - Login <-> Signup/Non-Donor: opening half slides UP (0% -> -100%) to reveal the target form,
+ *     while closing half slides DOWN (-100% -> 0%) staggered by staggerMs to cover the previous form.
+ *   - Signup <-> Non-Donor (same half): synchronized shutter closes DOWN (-100% -> 0%), swaps form
+ *     and brand panel copy, and opens UP (0% -> -100%).
  * - Mobile (< 768px): single-column card shutter comes DOWN (-100% -> 0%), swaps form, and opens UP (0% -> -100%).
  */
 export const AUTH_INTERCHANGE_CONFIG = {
   panelDurationMs: 700,
-  staggerMs: 70, // closing side starts 60-80ms after opening side
+  staggerMs: 70,
   easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
   hiddenOffsetPct: -100,
-  // Mobile single-column card shutter (~700ms total)
   mobileCloseDurationMs: 330,
   mobileOpenDurationMs: 370,
   mobileEasing: 'cubic-bezier(0.65, 0, 0.35, 1)',
-  // Reduced motion fallback
   reducedMotionCrossfadeMs: 150,
-  // Container background behind panels (sampled #AA1E21 from auth-grid-bg.png)
   containerBgClass: 'bg-brand-art',
 } as const
 
@@ -48,6 +49,28 @@ type AuthShellProps = {
   initialMode: AuthMode
   error?: string
   success?: string
+}
+
+const MODE_ORDER: readonly AuthMode[] = ['login', 'signup', 'non_donor']
+
+function modeToUrl(mode: AuthMode): string {
+  if (mode === 'login') return '/login'
+  if (mode === 'non_donor') return '/signup?type=non-donor'
+  return '/signup'
+}
+
+function urlToMode(loc: Location): AuthMode {
+  if (loc.pathname === '/login') return 'login'
+  if (loc.pathname === '/signup/non-donor') return 'non_donor'
+  const typeParam = new URLSearchParams(loc.search).get('type')
+  if (typeParam === 'non-donor' || typeParam === 'non_donor') return 'non_donor'
+  return 'signup'
+}
+
+function modeAnnouncement(mode: AuthMode): string {
+  if (mode === 'login') return 'Log in form'
+  if (mode === 'non_donor') return 'Non-donor sign up form'
+  return 'Donor sign up form'
 }
 
 function PendingSubmitWatcher({
@@ -91,39 +114,48 @@ function getSplitLayoutSnapshot() {
 
 type SegmentedToggleProps = {
   cardPrefix: 'login' | 'signup'
-  isSelectedSignup: boolean
+  selectedMode: AuthMode
   isActive: boolean
   isSubmitting: boolean
   transitionDurationMs: number
   loginTabRef: React.RefObject<HTMLButtonElement | null>
   signupTabRef: React.RefObject<HTMLButtonElement | null>
+  nonDonorTabRef: React.RefObject<HTMLButtonElement | null>
   onSelect: (mode: AuthMode) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
 }
 
 function SegmentedToggle({
   cardPrefix,
-  isSelectedSignup,
+  selectedMode,
   isActive,
   isSubmitting,
   transitionDurationMs,
   loginTabRef,
   signupTabRef,
+  nonDonorTabRef,
   onSelect,
   onKeyDown,
 }: SegmentedToggleProps) {
+  const pillTranslateClass =
+    selectedMode === 'login'
+      ? 'translate-x-0'
+      : selectedMode === 'signup'
+        ? 'translate-x-full'
+        : 'translate-x-[200%]'
+
   return (
     <div
       role="tablist"
       aria-label="Authentication mode"
       onKeyDown={onKeyDown}
-      className="relative grid grid-cols-2 rounded-lg border border-border bg-surface-muted p-1"
+      className="relative grid grid-cols-3 rounded-lg border border-border bg-surface-muted p-1"
     >
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md border border-border/60 bg-surface shadow-xs transition-transform ease-in-out',
-          isSelectedSignup ? 'translate-x-full' : 'translate-x-0',
+          'pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-md border border-border/60 bg-surface shadow-xs transition-transform ease-in-out',
+          pillTranslateClass,
         )}
         style={{ transitionDuration: `${transitionDurationMs}ms` }}
       />
@@ -132,14 +164,14 @@ function SegmentedToggle({
         id={`auth-${cardPrefix}-tab-login`}
         type="button"
         role="tab"
-        aria-selected={!isSelectedSignup}
+        aria-selected={selectedMode === 'login'}
         aria-controls="auth-panel-login"
-        tabIndex={isActive && !isSelectedSignup ? 0 : -1}
+        tabIndex={isActive && selectedMode === 'login' ? 0 : -1}
         disabled={isSubmitting}
         onClick={() => onSelect('login')}
         className={cn(
-          'relative z-10 min-h-[44px] whitespace-nowrap rounded-md px-1.5 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] transition-colors focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-50 cursor-pointer sm:px-3 sm:text-xs sm:tracking-[0.09em]',
-          !isSelectedSignup ? 'text-primary' : 'text-muted hover:text-foreground',
+          'relative z-10 min-h-[44px] rounded-md px-1 py-1.5 text-center text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] transition-colors focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-50 cursor-pointer sm:px-2 sm:text-xs sm:tracking-[0.07em]',
+          selectedMode === 'login' ? 'text-primary' : 'text-muted hover:text-foreground',
         )}
       >
         Log in
@@ -149,27 +181,50 @@ function SegmentedToggle({
         id={`auth-${cardPrefix}-tab-signup`}
         type="button"
         role="tab"
-        aria-selected={isSelectedSignup}
+        aria-selected={selectedMode === 'signup'}
         aria-controls="auth-panel-signup"
-        tabIndex={isActive && isSelectedSignup ? 0 : -1}
+        tabIndex={isActive && selectedMode === 'signup' ? 0 : -1}
         disabled={isSubmitting}
         onClick={() => onSelect('signup')}
         className={cn(
-          'relative z-10 min-h-[44px] whitespace-nowrap rounded-md px-1.5 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] transition-colors focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-50 cursor-pointer sm:px-3 sm:text-xs sm:tracking-[0.09em]',
-          isSelectedSignup ? 'text-primary' : 'text-muted hover:text-foreground',
+          'relative z-10 min-h-[44px] rounded-md px-1 py-1.5 text-center text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] transition-colors focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-50 cursor-pointer sm:px-2 sm:text-xs sm:tracking-[0.07em]',
+          selectedMode === 'signup' ? 'text-primary' : 'text-muted hover:text-foreground',
         )}
       >
         Sign up as donor
+      </button>
+      <button
+        ref={nonDonorTabRef}
+        id={`auth-${cardPrefix}-tab-nondonor`}
+        type="button"
+        role="tab"
+        aria-selected={selectedMode === 'non_donor'}
+        aria-controls="auth-panel-nondonor"
+        tabIndex={isActive && selectedMode === 'non_donor' ? 0 : -1}
+        disabled={isSubmitting}
+        onClick={() => onSelect('non_donor')}
+        className={cn(
+          'relative z-10 min-h-[44px] rounded-md px-1 py-1.5 text-center text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] transition-colors focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-50 cursor-pointer sm:px-2 sm:text-xs sm:tracking-[0.07em]',
+          selectedMode === 'non_donor' ? 'text-primary' : 'text-muted hover:text-foreground',
+        )}
+      >
+        Non-Donor
       </button>
     </div>
   )
 }
 
 export function AuthShell({ initialMode, error, success }: AuthShellProps) {
+  const initialRegMode: RegistrationMode =
+    initialMode === 'non_donor' ? 'non_donor' : 'signup'
+
   const [selectedMode, setSelectedMode] = useState<AuthMode>(initialMode)
   const [activeMode, setActiveMode] = useState<AuthMode>(initialMode)
   const [displayMode, setDisplayMode] = useState<AuthMode>(initialMode)
+  const [displayRegMode, setDisplayRegMode] = useState<RegistrationMode>(initialRegMode)
+  const [rightBrandMode, setRightBrandMode] = useState<RegistrationMode>(initialRegMode)
   const [mobileShutterCovered, setMobileShutterCovered] = useState(false)
+  const [sameSideShuttersCovered, setSameSideShuttersCovered] = useState(false)
   const [phase, setPhase] = useState<SwapPhase>('idle')
   const [showForgotHelp, setShowForgotHelp] = useState(false)
   const [loginPending, setLoginPending] = useState(false)
@@ -193,19 +248,22 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
 
   const loginCardLoginTabRef = useRef<HTMLButtonElement | null>(null)
   const loginCardSignupTabRef = useRef<HTMLButtonElement | null>(null)
+  const loginCardNonDonorTabRef = useRef<HTMLButtonElement | null>(null)
   const signupCardLoginTabRef = useRef<HTMLButtonElement | null>(null)
   const signupCardSignupTabRef = useRef<HTMLButtonElement | null>(null)
+  const signupCardNonDonorTabRef = useRef<HTMLButtonElement | null>(null)
 
   const loginHeadingRef = useRef<HTMLHeadingElement | null>(null)
   const signupHeadingRef = useRef<HTMLHeadingElement | null>(null)
 
-  // Red panel layers: Log in red panel lives on LEFT half; Sign up red panel lives on RIGHT half
+  // Red panel layers: Log in red panel lives on LEFT half; Registration red panel lives on RIGHT half
   const loginPanelLayerRef = useRef<HTMLDivElement | null>(null)
   const signupPanelLayerRef = useRef<HTMLDivElement | null>(null)
 
-  // Mobile card shutters (inside each Card)
+  // Shutters for mobile and same-half (donor <-> non-donor) desktop swaps
   const loginMobileShutterRef = useRef<HTMLDivElement | null>(null)
   const signupMobileShutterRef = useRef<HTMLDivElement | null>(null)
+  const rightBrandShutterRef = useRef<HTMLDivElement | null>(null)
 
   const activeModeRef = useRef<AuthMode>(initialMode)
   const phaseRef = useRef<SwapPhase>('idle')
@@ -232,20 +290,24 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       const animations: Animation[] = []
       let rafId = 0
 
-      // Opening side's red panel exits UP (0 -> -100%); closing side's red panel comes DOWN (-100% -> 0%)
+      const fromSide = fromMode === 'login' ? 'login' : 'reg'
+      const toSide = toMode === 'login' ? 'login' : 'reg'
+      const toRegMode: RegistrationMode = toMode === 'non_donor' ? 'non_donor' : 'signup'
+
       const openingPanel =
-        fromMode === 'login' ? loginPanelLayerRef.current : signupPanelLayerRef.current
+        fromSide === 'login' ? loginPanelLayerRef.current : signupPanelLayerRef.current
       const closingPanel =
-        toMode === 'login' ? loginPanelLayerRef.current : signupPanelLayerRef.current
+        toSide === 'login' ? loginPanelLayerRef.current : signupPanelLayerRef.current
 
       const fromShutter =
-        fromMode === 'login'
+        fromSide === 'login'
           ? loginMobileShutterRef.current
           : signupMobileShutterRef.current
       const toShutter =
-        toMode === 'login'
+        toSide === 'login'
           ? loginMobileShutterRef.current
           : signupMobileShutterRef.current
+      const rightShutter = rightBrandShutterRef.current
 
       const isSplitView = getSplitLayoutSnapshot()
 
@@ -258,13 +320,15 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
             // ignore
           }
         }
-        if (openingPanel) {
-          openingPanel.style.willChange = 'auto'
-          openingPanel.style.transform = `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`
-        }
-        if (closingPanel) {
-          closingPanel.style.willChange = 'auto'
-          closingPanel.style.transform = 'translateY(0%)'
+        if (fromSide !== toSide) {
+          if (openingPanel) {
+            openingPanel.style.willChange = 'auto'
+            openingPanel.style.transform = `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`
+          }
+          if (closingPanel) {
+            closingPanel.style.willChange = 'auto'
+            closingPanel.style.transform = 'translateY(0%)'
+          }
         }
         if (fromShutter) {
           fromShutter.style.willChange = 'auto'
@@ -274,6 +338,10 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
           toShutter.style.willChange = 'auto'
           toShutter.style.transform = `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`
         }
+        if (rightShutter) {
+          rightShutter.style.willChange = 'auto'
+          rightShutter.style.transform = `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`
+        }
         if (gridRef.current) {
           gridRef.current.style.opacity = '1'
         }
@@ -281,17 +349,22 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
         activeModeRef.current = toMode
         phaseRef.current = 'idle'
         setMobileShutterCovered(false)
+        setSameSideShuttersCovered(false)
         setDisplayMode(toMode)
+        if (toSide === 'reg') {
+          setDisplayRegMode(toRegMode)
+          setRightBrandMode(toRegMode)
+        }
         setActiveMode(toMode)
         setSelectedMode(toMode)
         setPhase('idle')
-        setAnnouncement(toMode === 'signup' ? 'Sign up form' : 'Log in form')
+        setAnnouncement(modeAnnouncement(toMode))
         cleanupTransitionRef.current = null
 
         if (moveFocus) {
           window.requestAnimationFrame(() => {
             const targetHeading =
-              toMode === 'signup' ? signupHeadingRef.current : loginHeadingRef.current
+              toSide === 'reg' ? signupHeadingRef.current : loginHeadingRef.current
             targetHeading?.focus({ preventScroll: true })
           })
         }
@@ -320,6 +393,13 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
         if (closingPanel) closingPanel.style.willChange = 'auto'
         if (fromShutter) fromShutter.style.willChange = 'auto'
         if (toShutter) toShutter.style.willChange = 'auto'
+        if (rightShutter) rightShutter.style.willChange = 'auto'
+      }
+
+      // Update registration form/brand copy right away when coming from Login
+      if (fromSide === 'login' && toSide === 'reg') {
+        setDisplayRegMode(toRegMode)
+        setRightBrandMode(toRegMode)
       }
 
       if (preferReduced) {
@@ -342,6 +422,10 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
         timers.push(
           window.setTimeout(() => {
             setDisplayMode(toMode)
+            if (toSide === 'reg') {
+              setDisplayRegMode(toRegMode)
+              setRightBrandMode(toRegMode)
+            }
             setActiveMode(toMode)
             if (root && typeof root.animate === 'function') {
               animations.push(
@@ -364,6 +448,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
 
       if (
         isSplitView &&
+        fromSide !== toSide &&
         openingPanel &&
         closingPanel &&
         typeof openingPanel.animate === 'function'
@@ -376,7 +461,6 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
         closingPanel.style.willChange = 'transform'
         closingPanel.style.transform = `translateY(${hiddenOffsetPct}%)`
 
-        // Opening half: red panel slides UP (0% -> -100%) to reveal the form underneath
         animations.push(
           openingPanel.animate(
             [
@@ -392,7 +476,6 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
           ),
         )
 
-        // Closing half: opposite red panel comes DOWN (-100% -> 0%) after a 60-80ms stagger
         animations.push(
           closingPanel.animate(
             [
@@ -406,6 +489,94 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
               fill: 'forwards',
             },
           ),
+        )
+
+        timers.push(window.setTimeout(finishTransition, totalMs))
+        return
+      }
+
+      // Desktop same-half swap (Donor Signup <-> Non-Donor Signup) via synchronized shutters
+      if (
+        isSplitView &&
+        fromSide === 'reg' &&
+        toSide === 'reg' &&
+        fromShutter &&
+        rightShutter &&
+        typeof fromShutter.animate === 'function'
+      ) {
+        const {
+          mobileCloseDurationMs,
+          mobileOpenDurationMs,
+          mobileEasing,
+          hiddenOffsetPct,
+        } = AUTH_INTERCHANGE_CONFIG
+        const totalMs = mobileCloseDurationMs + mobileOpenDurationMs
+
+        fromShutter.style.willChange = 'transform'
+        rightShutter.style.willChange = 'transform'
+
+        animations.push(
+          fromShutter.animate(
+            [
+              { transform: `translateY(${hiddenOffsetPct}%)` },
+              { transform: 'translateY(0%)' },
+            ],
+            {
+              duration: mobileCloseDurationMs,
+              easing: mobileEasing,
+              fill: 'forwards',
+            },
+          ),
+        )
+        animations.push(
+          rightShutter.animate(
+            [
+              { transform: `translateY(${hiddenOffsetPct}%)` },
+              { transform: 'translateY(0%)' },
+            ],
+            {
+              duration: mobileCloseDurationMs,
+              easing: mobileEasing,
+              fill: 'forwards',
+            },
+          ),
+        )
+
+        timers.push(
+          window.setTimeout(() => {
+            setSameSideShuttersCovered(true)
+            setDisplayRegMode(toRegMode)
+            setRightBrandMode(toRegMode)
+            setDisplayMode(toMode)
+            rafId = window.requestAnimationFrame(() => {
+              animations.push(
+                fromShutter.animate(
+                  [
+                    { transform: 'translateY(0%)' },
+                    { transform: `translateY(${hiddenOffsetPct}%)` },
+                  ],
+                  {
+                    duration: mobileOpenDurationMs,
+                    easing: mobileEasing,
+                    fill: 'forwards',
+                  },
+                ),
+              )
+              animations.push(
+                rightShutter.animate(
+                  [
+                    { transform: 'translateY(0%)' },
+                    { transform: `translateY(${hiddenOffsetPct}%)` },
+                  ],
+                  {
+                    duration: mobileOpenDurationMs,
+                    easing: mobileEasing,
+                    fill: 'forwards',
+                  },
+                ),
+              )
+            })
+          }, mobileCloseDurationMs),
         )
 
         timers.push(window.setTimeout(finishTransition, totalMs))
@@ -443,6 +614,10 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
           window.setTimeout(() => {
             setMobileShutterCovered(true)
             setDisplayMode(toMode)
+            if (toSide === 'reg') {
+              setDisplayRegMode(toRegMode)
+              setRightBrandMode(toRegMode)
+            }
             rafId = window.requestAnimationFrame(() => {
               animations.push(
                 toShutter.animate(
@@ -464,6 +639,10 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
         timers.push(
           window.setTimeout(() => {
             setDisplayMode(toMode)
+            if (toSide === 'reg') {
+              setDisplayRegMode(toRegMode)
+              setRightBrandMode(toRegMode)
+            }
           }, mobileCloseDurationMs),
         )
       }
@@ -482,10 +661,8 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       nextMode: AuthMode,
       options?: { skipHistory?: boolean; moveFocus?: boolean },
     ) => {
-      // Block mode toggles while a submission is pending so the active Server Action finishes safely.
       if (isSubmitting) return
 
-      // Ignore user toggles while a transition runs so nothing gets stuck and state stays aligned with the selected tab.
       if (phaseRef.current !== 'idle') {
         if (options?.skipHistory) {
           pendingHistoryRef.current = nextMode
@@ -498,9 +675,10 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       setSelectedMode(nextMode)
 
       if (typeof window !== 'undefined' && !options?.skipHistory) {
-        const targetPath = nextMode === 'login' ? '/login' : '/signup'
-        if (window.location.pathname !== targetPath) {
-          window.history.replaceState(null, '', targetPath)
+        const targetUrl = modeToUrl(nextMode)
+        const currentUrl = `${window.location.pathname}${window.location.search}`
+        if (currentUrl !== targetUrl) {
+          window.history.replaceState(null, '', targetUrl)
         }
       }
 
@@ -516,18 +694,17 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
   // Keep state synced if the browser navigates back/forward mid-session
   useEffect(() => {
     const onPopState = () => {
-      const pathMode: AuthMode =
-        window.location.pathname === '/signup' ? 'signup' : 'login'
+      const pathMode = urlToMode(window.location)
       switchMode(pathMode, { skipHistory: true })
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [switchMode])
 
-  const isSelectedSignup = selectedMode === 'signup'
   const isTransitioning = phase !== 'idle'
-  const isSignupFormActive = !isTransitioning && activeMode === 'signup'
+  const isSignupFormActive = !isTransitioning && activeMode !== 'login'
   const isLoginFormActive = !isTransitioning && activeMode === 'login'
+  const isNonDonorReg = displayRegMode === 'non_donor'
 
   const desktopTotalMs =
     AUTH_INTERCHANGE_CONFIG.panelDurationMs + AUTH_INTERCHANGE_CONFIG.staggerMs
@@ -540,18 +717,38 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       ? desktopTotalMs
       : mobileTotalMs
 
+  const focusTabForMode = (mode: AuthMode, isOnRegCard: boolean) => {
+    if (isOnRegCard) {
+      if (mode === 'login') signupCardLoginTabRef.current?.focus()
+      else if (mode === 'signup') signupCardSignupTabRef.current?.focus()
+      else signupCardNonDonorTabRef.current?.focus()
+    } else {
+      if (mode === 'login') loginCardLoginTabRef.current?.focus()
+      else if (mode === 'signup') loginCardSignupTabRef.current?.focus()
+      else loginCardNonDonorTabRef.current?.focus()
+    }
+  }
+
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (isSubmitting || isTransitioning) return
-    const isOnSignup = activeMode === 'signup'
-    if (event.key === 'ArrowRight' || event.key === 'End') {
-      event.preventDefault()
-      switchMode('signup', { moveFocus: true })
-      if (isOnSignup) signupCardSignupTabRef.current?.focus()
-    } else if (event.key === 'ArrowLeft' || event.key === 'Home') {
-      event.preventDefault()
-      switchMode('login', { moveFocus: true })
-      if (!isOnSignup) loginCardLoginTabRef.current?.focus()
+    const currentIdx = MODE_ORDER.indexOf(activeMode)
+    const isOnRegCard = activeMode !== 'login'
+
+    let targetMode: AuthMode | null = null
+    if (event.key === 'ArrowRight') {
+      targetMode = MODE_ORDER[(currentIdx + 1) % MODE_ORDER.length]
+    } else if (event.key === 'ArrowLeft') {
+      targetMode = MODE_ORDER[(currentIdx - 1 + MODE_ORDER.length) % MODE_ORDER.length]
+    } else if (event.key === 'Home') {
+      targetMode = MODE_ORDER[0]
+    } else if (event.key === 'End') {
+      targetMode = MODE_ORDER[MODE_ORDER.length - 1]
     }
+
+    if (!targetMode) return
+    event.preventDefault()
+    switchMode(targetMode, { moveFocus: true })
+    focusTabForMode(targetMode, isOnRegCard)
   }
 
   const handleTouchStart = (event: React.TouchEvent<HTMLElement>) => {
@@ -567,8 +764,12 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
     touchStartRef.current = null
 
     if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    if (dx < 0 && selectedMode === 'login') switchMode('signup', { moveFocus: true })
-    if (dx > 0 && selectedMode === 'signup') switchMode('login', { moveFocus: true })
+    const idx = MODE_ORDER.indexOf(selectedMode)
+    if (dx < 0 && idx < MODE_ORDER.length - 1) {
+      switchMode(MODE_ORDER[idx + 1], { moveFocus: true })
+    } else if (dx > 0 && idx > 0) {
+      switchMode(MODE_ORDER[idx - 1], { moveFocus: true })
+    }
   }
 
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -576,6 +777,9 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       event.preventDefault()
     }
   }
+
+  const showLeftShutterDesktop =
+    isTransitioning && activeMode !== 'login' && selectedMode !== 'login'
 
   return (
     <main
@@ -593,7 +797,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                   id: `auth-err:${error}`,
                   variant: 'error' as const,
                   title:
-                    activeMode === 'signup' ? 'Could not create account' : 'Sign-in failed',
+                    activeMode !== 'login' ? 'Could not create account' : 'Sign-in failed',
                   message: error,
                 },
               ]
@@ -612,13 +816,13 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
       />
 
       <div ref={gridRef} className="auth-split-grid">
-        {/* LEFT HALF: Sign up form (base) + Log in red panel (overlay) */}
+        {/* LEFT HALF: Registration form (Donor or Non-Donor base) + Log in red panel (overlay) */}
         <div
           data-auth-half="left"
-          data-mobile-hidden={displayMode !== 'signup' ? 'true' : 'false'}
+          data-mobile-hidden={displayMode === 'login' ? 'true' : 'false'}
           className="auth-half auth-half-left relative min-h-[100dvh] overflow-hidden md:h-[100dvh] md:border-r md:border-border"
         >
-          {/* Base Layer: Sign up form (scrolls safely when short, centered when space permits) */}
+          {/* Base Layer: Registration form */}
           <section
             aria-hidden={!isSignupFormActive}
             inert={!isSignupFormActive}
@@ -627,23 +831,25 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
             className="relative z-[1] h-full min-h-[100dvh] overflow-y-auto bg-background px-4 sm:px-8 md:h-full md:min-h-0 md:px-8 lg:px-10 xl:px-12"
           >
             <div className="flex min-h-full flex-col py-6">
-              <div className="my-auto mx-auto w-full max-w-[440px]">
+              <div className="my-auto mx-auto w-full max-w-[460px]">
                 <Card
                   className="animate-fade-up relative overflow-hidden p-5 text-left sm:p-6"
                   padding="none"
                 >
-                  {/* Mobile card shutter (hidden on tablet/desktop) */}
+                  {/* Card shutter (mobile swaps + desktop donor<->non_donor swap) */}
                   <div
                     ref={signupMobileShutterRef}
                     aria-hidden="true"
                     className={cn(
-                      'auth-mobile-shutter pointer-events-none absolute inset-0 z-[15]',
+                      'pointer-events-none absolute inset-0 z-[15]',
+                      !showLeftShutterDesktop && 'auth-mobile-shutter',
                       AUTH_INTERCHANGE_CONFIG.containerBgClass,
                       !isTransitioning && 'invisible',
                     )}
                     style={{
                       transform:
-                        mobileShutterCovered && displayMode === 'signup'
+                        (mobileShutterCovered && displayMode !== 'login') ||
+                        sameSideShuttersCovered
                           ? 'translateY(0%)'
                           : `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`,
                     }}
@@ -663,33 +869,47 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
 
                   <SegmentedToggle
                     cardPrefix="signup"
-                    isSelectedSignup={isSelectedSignup}
+                    selectedMode={selectedMode}
                     isActive={isSignupFormActive}
                     isSubmitting={isSubmitting}
                     transitionDurationMs={totalSegmentDurationMs}
                     loginTabRef={signupCardLoginTabRef}
                     signupTabRef={signupCardSignupTabRef}
+                    nonDonorTabRef={signupCardNonDonorTabRef}
                     onSelect={(mode) => switchMode(mode)}
                     onKeyDown={handleTabKeyDown}
                   />
 
                   <div className="mt-4 space-y-1 text-left">
-                    <SectionLabel>Donor registration</SectionLabel>
+                    <SectionLabel tone={isNonDonorReg ? 'secondary' : 'primary'}>
+                      {isNonDonorReg ? 'Non-donor registration' : 'Donor registration'}
+                    </SectionLabel>
                     <h2
                       ref={signupHeadingRef}
                       tabIndex={-1}
                       className="text-2xl font-bold leading-tight tracking-tight text-foreground outline-none [text-wrap:balance]"
                     >
-                      Create donor account
+                      {isNonDonorReg ? 'Create non-donor account' : 'Create donor account'}
                     </h2>
                     <p className="text-sm leading-relaxed text-muted text-pretty">
-                      Add your barangay and contact details to get started.
+                      {isNonDonorReg
+                        ? 'Register to request blood and upload a valid ID for verification.'
+                        : 'Add your barangay and contact details to get started.'}
                     </p>
                   </div>
 
-                  <div id="auth-panel-signup" role="tabpanel" className="mt-4">
+                  <div
+                    id={isNonDonorReg ? 'auth-panel-nondonor' : 'auth-panel-signup'}
+                    role="tabpanel"
+                    className="mt-4"
+                  >
                     <form action={signup} onSubmit={handleFormSubmit} className="space-y-3">
                       <PendingSubmitWatcher onChange={setSignupPending} />
+                      <input
+                        type="hidden"
+                        name="account_type"
+                        value={isNonDonorReg ? 'non_donor' : 'donor'}
+                      />
                       <Input
                         name="full_name"
                         type="text"
@@ -756,7 +976,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                           pendingText="Creating account..."
                           tabIndex={isSignupFormActive ? 0 : -1}
                         >
-                          Sign up as a donor
+                          {isNonDonorReg ? 'Sign up as non-donor' : 'Sign up as a donor'}
                         </SubmitButton>
                         <FormPendingBanner message="Creating your account..." />
                       </div>
@@ -771,7 +991,6 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                     >
                       Back to home
                     </Link>
-                    {/* Secondary mode switch kept on mobile only (desktop/tablet uses red panel footer) */}
                     <button
                       type="button"
                       tabIndex={isSignupFormActive ? 0 : -1}
@@ -787,7 +1006,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
             </div>
           </section>
 
-          {/* Overlay Layer: Log in red brand panel (covers Sign up form when activeMode === 'login') */}
+          {/* Overlay Layer: Log in red brand panel (covers Left half when activeMode === 'login') */}
           <div
             ref={loginPanelLayerRef}
             data-auth-panel-layer="login"
@@ -812,13 +1031,13 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
           </div>
         </div>
 
-        {/* RIGHT HALF: Log in form (base) + Sign up red panel (overlay) */}
+        {/* RIGHT HALF: Log in form (base) + Registration red panel (overlay) */}
         <div
           data-auth-half="right"
           data-mobile-hidden={displayMode !== 'login' ? 'true' : 'false'}
           className="auth-half auth-half-right relative min-h-[100dvh] overflow-hidden md:h-[100dvh]"
         >
-          {/* Base Layer: Log in form (scrolls safely when short, centered when space permits) */}
+          {/* Base Layer: Log in form */}
           <section
             aria-hidden={!isLoginFormActive}
             inert={!isLoginFormActive}
@@ -827,7 +1046,7 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
             className="relative z-[1] h-full min-h-[100dvh] overflow-y-auto bg-background px-4 sm:px-8 md:h-full md:min-h-0 md:px-8 lg:px-10 xl:px-12"
           >
             <div className="flex min-h-full flex-col py-6">
-              <div className="my-auto mx-auto w-full max-w-[440px]">
+              <div className="my-auto mx-auto w-full max-w-[460px]">
                 <Card
                   className="animate-fade-up relative overflow-hidden p-5 text-left sm:p-6"
                   padding="none"
@@ -863,18 +1082,19 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
 
                   <SegmentedToggle
                     cardPrefix="login"
-                    isSelectedSignup={isSelectedSignup}
+                    selectedMode={selectedMode}
                     isActive={isLoginFormActive}
                     isSubmitting={isSubmitting}
                     transitionDurationMs={totalSegmentDurationMs}
                     loginTabRef={loginCardLoginTabRef}
                     signupTabRef={loginCardSignupTabRef}
+                    nonDonorTabRef={loginCardNonDonorTabRef}
                     onSelect={(mode) => switchMode(mode)}
                     onKeyDown={handleTabKeyDown}
                   />
 
                   <div className="mt-4 space-y-1 text-left">
-                    <SectionLabel>Donor access</SectionLabel>
+                    <SectionLabel>Account access</SectionLabel>
                     <h2
                       ref={loginHeadingRef}
                       tabIndex={-1}
@@ -949,7 +1169,6 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
                     >
                       Back to home
                     </Link>
-                    {/* Secondary mode switch kept on mobile only (desktop/tablet uses red panel footer) */}
                     <button
                       type="button"
                       tabIndex={isLoginFormActive ? 0 : -1}
@@ -965,25 +1184,41 @@ export function AuthShell({ initialMode, error, success }: AuthShellProps) {
             </div>
           </section>
 
-          {/* Overlay Layer: Sign up red brand panel (covers Log in form when activeMode === 'signup') */}
+          {/* Overlay Layer: Registration red brand panel (covers Right half when activeMode !== 'login') */}
           <div
             ref={signupPanelLayerRef}
             data-auth-panel-layer="signup"
-            data-panel-active={activeMode === 'signup' ? 'true' : 'false'}
+            data-panel-active={activeMode !== 'login' ? 'true' : 'false'}
             className={cn(
               'auth-desktop-brand absolute inset-0 z-[2] overflow-hidden',
               AUTH_INTERCHANGE_CONFIG.containerBgClass,
             )}
             style={{
               transform:
-                activeMode === 'signup'
+                activeMode !== 'login'
                   ? 'translateY(0%)'
                   : `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`,
             }}
           >
+            {/* Desktop same-half shutter for donor <-> non_donor transitions */}
+            <div
+              ref={rightBrandShutterRef}
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none absolute inset-0 z-[15]',
+                AUTH_INTERCHANGE_CONFIG.containerBgClass,
+                !isTransitioning && 'invisible',
+              )}
+              style={{
+                transform: sameSideShuttersCovered
+                  ? 'translateY(0%)'
+                  : `translateY(${AUTH_INTERCHANGE_CONFIG.hiddenOffsetPct}%)`,
+              }}
+            />
+
             <AuthBrandPanel
-              mode="signup"
-              isActive={activeMode === 'signup' && !isTransitioning}
+              mode={rightBrandMode}
+              isActive={activeMode !== 'login' && !isTransitioning}
               isSubmitting={isSubmitting}
               onSwitchMode={() => switchMode('login', { moveFocus: true })}
             />

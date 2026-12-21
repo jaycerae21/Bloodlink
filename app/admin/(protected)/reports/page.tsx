@@ -72,7 +72,7 @@ export default async function AdminReportsPage({
   let requestQuery = supabase
     .from('blood_requests')
     .select(
-      'id, requester_name, requester_email, patient_name, barangay, blood_type, units_needed, urgency, hospital, status, created_at, updated_at',
+      'id, requester_id, requester_name, requester_email, patient_name, barangay, blood_type, units_needed, urgency, hospital, status, created_at, updated_at',
     )
     .gte('created_at', filters.fromIso)
     .lte('created_at', filters.toIso)
@@ -84,11 +84,12 @@ export default async function AdminReportsPage({
   if (filters.urgency) requestQuery = requestQuery.eq('urgency', filters.urgency)
   if (filters.status) requestQuery = requestQuery.eq('status', filters.status)
 
-  // Fetch filtered requests, donor profiles, and card status summaries in parallel;
+  // Fetch filtered requests, donor profiles (strictly role = 'donor'), requester roles (counts only), and card status summaries in parallel;
   // never select medical details, storage_path, images, or card numbers.
   const [
     { data: requestsData, error: requestsError },
     { data: donorsData },
+    { data: requesterRoleRows },
     { data: cardStatusRows },
   ] = await Promise.all([
     requestQuery,
@@ -97,15 +98,27 @@ export default async function AdminReportsPage({
       .select('id, blood_type, verification_status, verification_grace_until')
       .eq('role', 'donor'),
     supabase
+      .from('profiles')
+      .select('id, role')
+      .in('role', ['donor', 'non_donor']),
+    supabase
       .from('donor_card_status_summary')
       .select('donor_id, status, expires_on, verified_until'),
   ])
 
+  const roleByProfileId = new Map(
+    (requesterRoleRows ?? []).map((r) => [r.id as string, r.role as string]),
+  )
   const cardByDonor = new Map(
     (cardStatusRows ?? []).map((row) => [row.donor_id as string, row]),
   )
 
-  const requests = (requestsData ?? []) as ReportRequestRow[]
+  const requests = ((requestsData ?? []) as ReportRequestRow[]).map((req) => ({
+    ...req,
+    requester_role: req.requester_id
+      ? roleByProfileId.get(req.requester_id) ?? 'donor'
+      : 'donor',
+  }))
   const donors: ReportDonorRow[] = (donorsData ?? []).map((donor) => {
     const cardRow = cardByDonor.get(donor.id as string)
     const verification = getDonorVerification(
@@ -456,12 +469,12 @@ export default async function AdminReportsPage({
               </div>
             </Card>
 
-            {/* By Urgency */}
+            {/* By Urgency & Requester Type */}
             <Card className="lg:col-span-4" padding="md">
               <CardHeader>
                 <div>
-                  <SectionLabel>Priority</SectionLabel>
-                  <CardTitle className="mt-1">By urgency</CardTitle>
+                  <SectionLabel>Priority &amp; requester type</SectionLabel>
+                  <CardTitle className="mt-1">By urgency &amp; requester</CardTitle>
                 </div>
               </CardHeader>
               <div className="mt-4 divide-y divide-border text-sm">
@@ -479,6 +492,29 @@ export default async function AdminReportsPage({
                     </div>
                   </div>
                 ))}
+              </div>
+              <div className="mt-4 border-t border-border pt-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                  By requester type (counts only)
+                </p>
+                <div className="mt-2 divide-y divide-border text-xs">
+                  {analytics.byRequesterType.map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 py-2"
+                    >
+                      <Badge variant={item.label === 'Non-donor' ? 'secondary' : 'neutral'}>
+                        {item.label}
+                      </Badge>
+                      <div className="flex items-center gap-3 font-mono tabular-nums">
+                        <span className="text-muted">{item.requests} req</span>
+                        <span className="font-semibold text-foreground">
+                          {item.units} u
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </Card>
 

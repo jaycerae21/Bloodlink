@@ -40,10 +40,13 @@ export default function PrivacyPage() {
               1. Information We Collect (Placeholder)
             </h2>
             <p>
-              [DPO to finalize] BloodLink collects donor contact details (name, email, phone number, barangay), self-reported blood type, availability, donation history count, optional medical condition disclosure, and submitted blood request details for coordination in Manolo Fortich, Bukidnon.
+              [DPO to finalize] BloodLink collects donor and requester contact details (name, email, phone number, barangay), donor self-reported blood type, availability, donation history count, optional medical condition disclosure, uploaded verification documents (donor card for donors, or any valid ID for non-donor requesters), and submitted blood request details for coordination in Manolo Fortich, Bukidnon.
             </p>
             <p>
-              [PLACEHOLDER — DPO to finalize] Optional device location on the donor map stays on your device in your browser to show approximate distances to donation venues and is not sent to or stored on BloodLink servers.
+              [PLACEHOLDER — DPO to finalize] Valid IDs and donor cards are sensitive personal information stored privately in access-controlled storage with short-lived signed URLs and are never copied, OCR-scanned, or exposed via public URLs.
+            </p>
+            <p>
+              [PLACEHOLDER — DPO to finalize] Optional device location on the donor map and request-locations map stays on your device in your browser to show approximate distances to venues or partner facilities and is not sent to or stored on BloodLink servers.
             </p>
           </section>
 

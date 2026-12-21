@@ -6,7 +6,7 @@ import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; success?: string }>
+  searchParams: Promise<{ error?: string; success?: string; type?: string }>
 }) {
   const ctx = await getOptionalSessionContext({ checkMfa: true })
   if (ctx?.destination) {
@@ -16,6 +16,16 @@ export default async function SignupPage({
   const params = await searchParams
   const resolvedError =
     params.error ?? (ctx && ctx.role === null ? UNDETERMINED_ROLE_ERROR : undefined)
+  const initialMode =
+    params.type === 'non-donor' || params.type === 'non_donor'
+      ? 'non_donor'
+      : 'signup'
 
-  return <AuthShell initialMode="signup" error={resolvedError} success={params.success} />
+  return (
+    <AuthShell
+      initialMode={initialMode}
+      error={resolvedError}
+      success={params.success}
+    />
+  )
 }

@@ -1,6 +1,7 @@
 import { CONSENT_POLICY_VERSION } from '@/lib/constants'
 
-export type UserRole = 'donor' | 'admin'
+export type UserRole = 'donor' | 'non_donor' | 'admin'
+export type PublicSignupRole = 'donor' | 'non_donor'
 
 export const UNDETERMINED_ROLE_ERROR =
   'Your account role could not be determined. Contact the system owner.'
@@ -19,21 +20,38 @@ export type AuthenticatorAssuranceShape = {
 } | null | undefined
 
 /**
- * Strict role resolver: returns null when profile is missing or role is not explicitly 'admin' or 'donor'.
+ * Strict role resolver: returns null when profile is missing or role is not explicitly 'admin', 'donor', or 'non_donor'.
  */
 export function resolveStrictProfileRole(profile: ProfileRoleShape): UserRole | null {
   if (!profile) return null
   if (profile.role === 'admin') return 'admin'
   if (profile.role === 'donor') return 'donor'
+  if (profile.role === 'non_donor') return 'non_donor'
   return null
 }
 
 export function resolveProfileRole(profile: ProfileRoleShape): UserRole {
-  return profile?.role === 'admin' ? 'admin' : 'donor'
+  if (profile?.role === 'admin') return 'admin'
+  if (profile?.role === 'non_donor') return 'non_donor'
+  return 'donor'
 }
 
 export function isAdminProfile(profile: ProfileRoleShape): boolean {
   return resolveProfileRole(profile) === 'admin'
+}
+
+export function isRequesterMemberRole(role: UserRole | null | undefined): role is PublicSignupRole {
+  return role === 'donor' || role === 'non_donor'
+}
+
+export function getRoleHomeRoute(role: UserRole): '/admin' | '/dashboard' {
+  return role === 'admin' ? '/admin' : '/dashboard'
+}
+
+export function getRoleLabel(role: UserRole): string {
+  if (role === 'admin') return 'Admin'
+  if (role === 'non_donor') return 'Non-donor'
+  return 'Donor'
 }
 
 export function hasCurrentConsent(
@@ -56,6 +74,11 @@ export function needsAdminMfaChallenge(
   return aal?.currentLevel !== 'aal2'
 }
 
+/**
+ * Single shared helper resolving the post-login destination for any role:
+ * - admin -> /admin (or /admin/mfa if MFA is required), exempt from onboarding/consent/ID gates
+ * - donor / non_donor -> /onboarding (step 1 consent) -> /onboarding?step=2 (card/ID) -> /dashboard
+ */
 export function resolvePostLoginDestination({
   role,
   needsMfaChallenge = false,
@@ -78,5 +101,5 @@ export function resolvePostLoginDestination({
   if (!hasActiveCard && !isGraceActive) {
     return '/onboarding?step=2'
   }
-  return '/dashboard'
+  return getRoleHomeRoute(role)
 }

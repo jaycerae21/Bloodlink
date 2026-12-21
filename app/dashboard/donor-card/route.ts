@@ -2,7 +2,7 @@ import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { getOptionalSessionContext } from '@/lib/auth'
 import { processAndStoreDonorCard } from '@/lib/donor-cards-server'
-import { UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
+import { isRequesterMemberRole, UNDETERMINED_ROLE_ERROR } from '@/lib/roles'
 
 export async function POST(request: Request) {
   const ctx = await getOptionalSessionContext({ checkMfa: false })
@@ -16,12 +16,12 @@ export async function POST(request: Request) {
 
   if (ctx.role === 'admin') {
     return NextResponse.json(
-      { ok: false, error: 'Administrators cannot upload donor cards.' },
+      { ok: false, error: 'Administrators cannot upload verification documents.' },
       { status: 403, headers: { 'Cache-Control': 'no-store' } },
     )
   }
 
-  if (ctx.role !== 'donor' || !ctx.profile) {
+  if (!isRequesterMemberRole(ctx.role) || !ctx.profile) {
     return NextResponse.json(
       { ok: false, error: UNDETERMINED_ROLE_ERROR },
       { status: 403, headers: { 'Cache-Control': 'no-store' } },
@@ -30,7 +30,13 @@ export async function POST(request: Request) {
 
   if (!ctx.hasConsent) {
     return NextResponse.json(
-      { ok: false, error: 'Complete privacy onboarding before uploading a donor card.' },
+      {
+        ok: false,
+        error:
+          ctx.role === 'non_donor'
+            ? 'Complete privacy onboarding before uploading a valid ID.'
+            : 'Complete privacy onboarding before uploading a donor card.',
+      },
       { status: 403, headers: { 'Cache-Control': 'no-store' } },
     )
   }
@@ -49,6 +55,7 @@ export async function POST(request: Request) {
     supabase: ctx.supabase,
     userId: ctx.user.id,
     formData,
+    documentType: ctx.role === 'non_donor' ? 'valid_id' : 'donor_card',
   })
 
   if (!result.ok) {

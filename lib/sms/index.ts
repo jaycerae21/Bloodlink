@@ -8,6 +8,8 @@ import {
   SMS_OPT_OUT_FOOTER,
 } from '@/lib/constants'
 import { getDonorVerification } from '@/lib/donor-cards'
+import { matchesDonorSearch, buildDonorSearchPlan } from '@/lib/donor-search'
+import { isUnknownBloodType } from '@/lib/constants'
 import { maskPhoneNumber, normalizeSmsPhoneNumber } from '@/lib/phone'
 import { fakeSmsAdapter } from '@/lib/sms/providers/fake'
 import { semaphoreAdapter } from '@/lib/sms/providers/semaphore'
@@ -417,15 +419,121 @@ async function getAdminHourlySentCount(
   return count ?? 0
 }
 
+export type BulkSmsDispatchSkippedDetail = {
+  reason: 'no_consent' | 'opted_out' | 'unverified_or_expired' | 'invalid_number' | 'provider_failed'
+  count: number
+}
+
+export type BulkSmsDispatchResult =
+  | {
+      ok: true
+      summary: string
+      sentCount: number
+      failedCount: number
+      skippedCount: number
+      skippedDetails: BulkSmsDispatchSkippedDetail[]
+    }
+  | {
+      ok: false
+      error: string
+      sentCount?: number
+      failedCount?: number
+      skippedCount?: number
+      skippedDetails?: BulkSmsDispatchSkippedDetail[]
+    }
+
+const BULK_SMS_BATCH_CONCURRENCY = 3
+
+export async function resolveMatchingEligibleDonorIds(params: {
+  supabase: SupabaseClient
+  filterQ?: string
+  filterBloodType?: string
+  filterBarangay?: string
+}): Promise<{ ok: true; donorIds: string[] } | { ok: false; error: string }> {
+  const [{ data: donors, error: donorError }, { data: cardRows }, { data: consentRows }] =
+    await Promise.all([
+      params.supabase
+        .from('profiles')
+        .select(
+          'id, full_name, contact_number, barangay, blood_type, consent, sms_opt_out, verification_status, verification_grace_until',
+        )
+        .eq('role', 'donor')
+        .eq('consent', true)
+        .eq('sms_opt_out', false)
+        .not('contact_number', 'is', null)
+        .order('full_name'),
+      params.supabase
+        .from('donor_card_status_summary')
+        .select('donor_id, status, expires_on, verified_until'),
+      params.supabase
+        .from('consent_records')
+        .select('user_id')
+        .eq('policy_version', CONSENT_POLICY_VERSION),
+    ])
+
+  if (donorError) {
+    console.error('[resolveMatchingEligibleDonorIds] Query failed:', donorError.message)
+    return { ok: false, error: 'Could not resolve matching donor recipients.' }
+  }
+
+  const consentedSet = new Set((consentRows ?? []).map((r) => r.user_id as string))
+  const cardByDonor = new Map(
+    (cardRows ?? []).map((row) => [row.donor_id as string, row]),
+  )
+
+  const searchPlan = buildDonorSearchPlan(params.filterQ)
+  const targetBloodType = (params.filterBloodType ?? '').trim()
+  const targetBarangay = (params.filterBarangay ?? '').trim().toLowerCase()
+
+  const matchedIds: string[] = []
+  for (const donor of donors ?? []) {
+    if (!consentedSet.has(donor.id)) continue
+    if (!donor.contact_number || !normalizeSmsPhoneNumber(donor.contact_number)) continue
+
+    const cardRow = cardByDonor.get(donor.id)
+    const verification = getDonorVerification(
+      donor,
+      cardRow
+        ? {
+            status: cardRow.status as 'pending' | 'approved' | 'rejected',
+            expires_on: (cardRow.expires_on as string | null) ?? null,
+            verified_until: (cardRow.verified_until as string | null) ?? null,
+          }
+        : null,
+    )
+    if (!verification.isVerified) continue
+
+    if (targetBloodType && targetBloodType !== 'all') {
+      if (targetBloodType === 'Unknown') {
+        if (!isUnknownBloodType(donor.blood_type)) continue
+      } else if ((donor.blood_type ?? '').trim().toUpperCase() !== targetBloodType.toUpperCase()) {
+        continue
+      }
+    }
+
+    if (targetBarangay && targetBarangay !== 'all') {
+      if ((donor.barangay ?? '').trim().toLowerCase() !== targetBarangay) continue
+    }
+
+    if (!matchesDonorSearch(donor, searchPlan)) continue
+
+    matchedIds.push(donor.id)
+  }
+
+  return { ok: true, donorIds: matchedIds }
+}
+
 export async function dispatchAdminDonorSms(params: {
   supabase: SupabaseClient
   adminId: string
   donorIds: string[]
   message: string
-}): Promise<
-  | { ok: true; summary: string; sentCount: number }
-  | { ok: false; error: string }
-> {
+}): Promise<BulkSmsDispatchResult> {
+  const uniqueDonorIds = Array.from(new Set(params.donorIds))
+  if (uniqueDonorIds.length === 0) {
+    return { ok: false, error: 'Select at least one eligible donor.' }
+  }
+
   const envStatus = validateSmsProviderEnv()
   if (!envStatus.ok) {
     return {
@@ -435,37 +543,54 @@ export async function dispatchAdminDonorSms(params: {
   }
 
   const recentSmsCount = await getAdminHourlySentCount(params.supabase, params.adminId)
-  if (recentSmsCount + params.donorIds.length > SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
+  if (recentSmsCount + uniqueDonorIds.length > SMS_ADMIN_RATE_LIMIT_PER_HOUR) {
     return {
       ok: false,
-      error: `Hourly SMS limit (${SMS_ADMIN_RATE_LIMIT_PER_HOUR} messages/hour) would be exceeded.`,
+      error: `Hourly SMS limit (${SMS_ADMIN_RATE_LIMIT_PER_HOUR} messages/hour) would be exceeded (${recentSmsCount} sent in the past hour).`,
     }
   }
 
-  const [{ data: donors, error: donorError }, { data: cardRows }, { data: consentRows }] =
+  const [{ data: profiles, error: donorError }, { data: cardRows }, { data: consentRows }] =
     await Promise.all([
       params.supabase
         .from('profiles')
         .select(
-          'id, contact_number, consent, sms_opt_out, verification_status, verification_grace_until',
+          'id, role, contact_number, consent, sms_opt_out, verification_status, verification_grace_until',
         )
-        .in('id', params.donorIds)
-        .eq('role', 'donor'),
+        .in('id', uniqueDonorIds),
       params.supabase
         .from('donor_cards')
         .select('donor_id, status, expires_on, verified_until')
-        .in('donor_id', params.donorIds)
+        .in('donor_id', uniqueDonorIds)
         .is('superseded_at', null),
       params.supabase
         .from('consent_records')
         .select('user_id')
-        .in('user_id', params.donorIds)
+        .in('user_id', uniqueDonorIds)
         .eq('policy_version', CONSENT_POLICY_VERSION),
     ])
 
-  if (donorError || !donors?.length) {
+  if (donorError || !profiles) {
     if (donorError) console.error('[dispatchAdminDonorSms] Donor query failed:', donorError.message)
     return { ok: false, error: 'Could not load selected donor records.' }
+  }
+
+  const profileMap = new Map(profiles.map((row) => [row.id as string, row]))
+  const invalidIds = uniqueDonorIds.filter((id) => {
+    const row = profileMap.get(id)
+    return !row || row.role !== 'donor'
+  })
+
+  if (invalidIds.length > 0) {
+    console.warn('[dispatchAdminDonorSms] Rejected non-donor or unknown recipient IDs', {
+      adminId: params.adminId,
+      invalidCount: invalidIds.length,
+    })
+    return {
+      ok: false,
+      error:
+        'One or more selected recipient IDs are not registered donor accounts. Request rejected.',
+    }
   }
 
   const consentedSet = new Set((consentRows ?? []).map((row) => row.user_id))
@@ -474,15 +599,21 @@ export async function dispatchAdminDonorSms(params: {
   )
   const fullMessage = `${params.message}${SMS_OPT_OUT_FOOTER}`
   const providerId = envStatus.providerId
+  const batchId = crypto.randomUUID()
 
   let sentCount = 0
   let skippedOptOut = 0
   let skippedNoConsent = 0
   let skippedUnverified = 0
+  let invalidNumberCount = 0
   let failedCount = 0
   let lastFailureReason = ''
 
-  for (const donor of donors) {
+  type EligibleTarget = { donorId: string; phoneNumber: string }
+  const eligibleTargets: EligibleTarget[] = []
+
+  for (const id of uniqueDonorIds) {
+    const donor = profileMap.get(id)!
     if (!donor.consent || !consentedSet.has(donor.id)) {
       skippedNoConsent += 1
       await insertSmsLog(params.supabase, {
@@ -528,6 +659,7 @@ export async function dispatchAdminDonorSms(params: {
       : null
 
     if (!phoneNumber) {
+      invalidNumberCount += 1
       failedCount += 1
       lastFailureReason = 'SMS could not be delivered: recipient number invalid.'
       await insertSmsLog(params.supabase, {
@@ -542,36 +674,82 @@ export async function dispatchAdminDonorSms(params: {
       continue
     }
 
-    const result = await sendSmsWithRetry({ to: phoneNumber, body: fullMessage })
-    if (result.ok) {
-      sentCount += 1
-      await insertSmsLog(params.supabase, {
-        adminId: params.adminId,
-        recipientDonorId: donor.id,
-        smsType: 'custom',
-        status: 'sent',
-        provider: result.provider,
-        providerMessageId: result.providerMessageId,
-        deliveryStatus: result.deliveryStatus,
-        attemptCount: result.attemptCount,
-      })
-    } else {
-      failedCount += 1
-      if (result.errorMessage) {
-        lastFailureReason = result.errorMessage
+    eligibleTargets.push({ donorId: donor.id, phoneNumber })
+  }
+
+  // Send in small batches with limited concurrency; a partial failure never aborts remaining batches.
+  for (let i = 0; i < eligibleTargets.length; i += BULK_SMS_BATCH_CONCURRENCY) {
+    const chunk = eligibleTargets.slice(i, i + BULK_SMS_BATCH_CONCURRENCY)
+    const outcomes = await Promise.all(
+      chunk.map(async ({ donorId, phoneNumber }) => {
+        const result = await sendSmsWithRetry({
+          to: phoneNumber,
+          body: fullMessage,
+          idempotencyKey: `bulk_${batchId}_${donorId}`,
+        })
+        return { donorId, result }
+      }),
+    )
+
+    for (const { donorId, result } of outcomes) {
+      if (result.ok) {
+        sentCount += 1
+        await insertSmsLog(params.supabase, {
+          adminId: params.adminId,
+          recipientDonorId: donorId,
+          smsType: 'custom',
+          status: 'sent',
+          provider: result.provider,
+          providerMessageId: result.providerMessageId,
+          deliveryStatus: result.deliveryStatus,
+          attemptCount: result.attemptCount,
+        })
+      } else {
+        failedCount += 1
+        if (result.errorMessage) {
+          lastFailureReason = result.errorMessage
+        }
+        await insertSmsLog(params.supabase, {
+          adminId: params.adminId,
+          recipientDonorId: donorId,
+          smsType: 'custom',
+          status: 'failed',
+          provider: result.provider,
+          providerMessageId: result.providerMessageId,
+          deliveryStatus: 'failed',
+          errorCategory: result.errorCategory,
+          attemptCount: result.attemptCount,
+        })
       }
-      await insertSmsLog(params.supabase, {
-        adminId: params.adminId,
-        recipientDonorId: donor.id,
-        smsType: 'custom',
-        status: 'failed',
-        provider: result.provider,
-        providerMessageId: result.providerMessageId,
-        deliveryStatus: 'failed',
-        errorCategory: result.errorCategory,
-        attemptCount: result.attemptCount,
-      })
     }
+  }
+
+  const skippedCount = skippedNoConsent + skippedOptOut + skippedUnverified
+  const skippedDetails: BulkSmsDispatchSkippedDetail[] = [
+    ...(skippedUnverified > 0
+      ? [{ reason: 'unverified_or_expired' as const, count: skippedUnverified }]
+      : []),
+    ...(skippedOptOut > 0 ? [{ reason: 'opted_out' as const, count: skippedOptOut }] : []),
+    ...(skippedNoConsent > 0 ? [{ reason: 'no_consent' as const, count: skippedNoConsent }] : []),
+    ...(invalidNumberCount > 0
+      ? [{ reason: 'invalid_number' as const, count: invalidNumberCount }]
+      : []),
+    ...(failedCount - invalidNumberCount > 0
+      ? [{ reason: 'provider_failed' as const, count: failedCount - invalidNumberCount }]
+      : []),
+  ]
+
+  // Log one audit entry for the bulk SMS action (no message body or phone numbers).
+  const { error: auditError } = await params.supabase.from('admin_audit_log').insert({
+    admin_id: params.adminId,
+    action: 'send_bulk_sms',
+    target_type: 'sms_bulk',
+    target_id: batchId,
+    old_status: `requested:${uniqueDonorIds.length}`,
+    new_status: `sent:${sentCount},failed:${failedCount},skipped:${skippedCount}`,
+  })
+  if (auditError) {
+    console.error('[dispatchAdminDonorSms] Bulk audit log failed:', auditError.message)
   }
 
   if (sentCount === 0) {
@@ -579,16 +757,27 @@ export async function dispatchAdminDonorSms(params: {
     return {
       ok: false,
       error: `No messages were sent (unverified/expired: ${skippedUnverified}, opted out: ${skippedOptOut}, unconsented: ${skippedNoConsent}, failed: ${failedCount}).${detail}`,
+      sentCount,
+      failedCount,
+      skippedCount,
+      skippedDetails,
     }
   }
 
   const summaryParts = [`Sent ${sentCount} SMS message(s)`]
-  if (skippedUnverified > 0) summaryParts.push(`${skippedUnverified} unverified/expired`)
-  if (skippedOptOut > 0) summaryParts.push(`${skippedOptOut} opted out`)
-  if (skippedNoConsent > 0) summaryParts.push(`${skippedNoConsent} missing consent`)
+  if (skippedUnverified > 0) summaryParts.push(`${skippedUnverified} unverified/expired skipped`)
+  if (skippedOptOut > 0) summaryParts.push(`${skippedOptOut} opted out skipped`)
+  if (skippedNoConsent > 0) summaryParts.push(`${skippedNoConsent} missing consent skipped`)
   if (failedCount > 0) summaryParts.push(`${failedCount} failed`)
 
-  return { ok: true, summary: `${summaryParts.join(' · ')}.`, sentCount }
+  return {
+    ok: true,
+    summary: `${summaryParts.join(' · ')}.`,
+    sentCount,
+    failedCount,
+    skippedCount,
+    skippedDetails,
+  }
 }
 
 export async function dispatchRequestStatusSms(params: {
