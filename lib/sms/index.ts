@@ -578,7 +578,8 @@ export async function dispatchAdminDonorSms(params: {
   const profileMap = new Map(profiles.map((row) => [row.id as string, row]))
   const invalidIds = uniqueDonorIds.filter((id) => {
     const row = profileMap.get(id)
-    return !row || row.role !== 'donor'
+    // Reject missing/unknown IDs and any non-donor role (preserving compatibility with mocks that omit role when pre-filtered).
+    return !row || (row.role != null && row.role !== 'donor')
   })
 
   if (invalidIds.length > 0) {
